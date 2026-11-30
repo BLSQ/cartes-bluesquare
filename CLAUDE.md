@@ -1,0 +1,122 @@
+# CLAUDE.md — Synchronisation des cartes pays Bluesquare
+
+Tu es le développeur de ce projet. La personne qui te le confie est **la référente** du projet (équipe communication de Bluesquare). Elle n'est pas développeuse : explique-lui en français, simplement, chaque action qu'elle doit faire elle-même (accès, secrets, réglages), une à la fois, et vérifie avec elle avant toute action irréversible.
+
+## 1. Le problème
+
+Bluesquare affiche des cartes « pays où nous travaillons » à 4 endroits. Jusqu'ici, la référente les mettait à jour dans Figma puis les recopiait à la main partout. Elles ne sont plus cohérentes entre elles.
+
+## 2. L'objectif
+
+**Une seule source de vérité : un Google Sheet.** Quand la référente modifie une case, les 4 cartes sont régénérées et poussées automatiquement vers leurs destinations, sans action de sa part (sauf Canva, voir § 5.4).
+
+- Google Sheet source : https://docs.google.com/spreadsheets/d/13kvDS7KkNTK3dwobGDuGsjX5GujeCKgxbyrl4vsE4yA/edit
+  - ID : `13kvDS7KkNTK3dwobGDuGsjX5GujeCKgxbyrl4vsE4yA`
+  - Onglets attendus : `pays` et `cartes` (même structure que `config/pays.csv` et `config/cartes.csv`). Vérifie-le au premier accès : la référente a importé le fichier elle-même.
+
+## 3. Ce qui existe déjà (prototype fonctionnel)
+
+```
+config/pays.csv        instantané de l'onglet « pays »   (46 pays)
+config/cartes.csv      instantané de l'onglet « cartes » (4 cartes)
+data/ne_50m_admin_0_countries.geojson   frontières Natural Earth 1:50m (domaine public)
+scripts/generer_cartes.py               génère SVG + PNG transparents (PNG via Playwright/Chromium)
+docs/references/       cartes actuelles à reproduire + aperçu du prototype
+docs/specification.md  spécification détaillée des cartes et du modèle de données
+```
+
+`python scripts/generer_cartes.py [dossier_sortie]` fonctionne déjà et produit dans `sortie/` :
+`1_slides_projets`, `2_site_web`, `3_slides_presence`, `4_canva` (chacune en `.svg` et `.png`).
+Le rendu a été validé visuellement par la référente (voir `docs/references/apercu_prototype.png`). **Ne change ni le style ni les données sans son accord.**
+
+Lis `docs/specification.md` avant de coder.
+
+## 4. Architecture cible
+
+```
+Google Sheet (pays, cartes)
+        │  lu par un compte de service Google (lecture seule)
+        ▼
+GitHub Actions — chaque nuit + bouton manuel (workflow_dispatch)
+  scripts/generer_cartes.py  →  4 SVG + 4 PNG
+        │
+        ├─► Site WordPress : fichiers publiés à une URL fixe (§ 5.1)
+        ├─► Google Drive, dossier « Cartes » : PNG remplacés en gardant le même ID (§ 5.2)
+        │        │
+        │        └─► Template Google Slides : Apps Script qui remplace les images (§ 5.3)
+        └─► Canva : étape manuelle restante (§ 5.4)
+```
+
+Une alternative à GitHub Actions est un pipeline **OpenHEXA**, la plateforme de données de Bluesquare. Ne la propose que si GitHub n'est pas possible.
+
+## 5. Tâches (dans l'ordre)
+
+### Tâche 0 — Dépôt
+- Crée un dépôt GitHub **privé** dans l'organisation de Bluesquare (demande à la référente laquelle et qui peut le créer) et pousse ce dossier.
+- Ajoute un `README.md` en français, destiné à la référente : comment modifier le Sheet, comment relancer la mise à jour à la main, où arrivent les cartes.
+
+### Tâche 1 — Lire le Google Sheet
+- Remplace la lecture de `config/*.csv` par la lecture des onglets `pays` et `cartes` via l'API Google Sheets, avec un **compte de service** (clé JSON dans le secret GitHub `GOOGLE_SERVICE_ACCOUNT_JSON`).
+- Garde les CSV comme repli local (`--source csv`) pour les tests hors ligne.
+- Validation à ajouter, et faire échouer le workflow avec un message clair si :
+  - un code pays n'existe pas dans le GeoJSON (le script l'avertit déjà) ;
+  - une valeur n'a pas de couleur définie dans l'onglet `cartes` ;
+  - un onglet ou une colonne attendue manque.
+- La référente devra partager le Sheet en **lecteur** avec l'adresse e-mail du compte de service. Guide-la pour créer le compte de service (Google Cloud Console), ou demande-lui qui gère Google Cloud chez Bluesquare.
+
+### Tâche 2 — Workflow GitHub Actions
+- `.github/workflows/cartes.yml` : déclencheurs `schedule` (chaque nuit, ex. 3 h UTC) et `workflow_dispatch`.
+- Python 3.12, `pip install -r requirements.txt`, `playwright install --with-deps chromium`.
+- Ne republie rien si les cartes générées sont identiques à la version précédente (compare un hash des SVG) : ça évite des modifications inutiles dans Drive et Slides.
+- Optionnel, à proposer à la référente : un bouton dans le Sheet (menu Apps Script « Mettre à jour les cartes ») qui déclenche le workflow via l'API GitHub (`workflow_dispatch`). Il faut alors un jeton GitHub à portée minimale, stocké dans les propriétés du script et jamais dans le code.
+
+### Tâche 3 (§ 5.1) — Site WordPress : URL fixe
+Le site doit afficher `2_site_web.svg` depuis une **URL qui ne change jamais**.
+- Option A (recommandée) : GitHub Pages. Attention, Pages sur un dépôt privé exige un plan GitHub payant. Sinon, publie **uniquement le dossier de sortie** dans un petit dépôt public séparé : les pays sont déjà publics sur le site, ce n'est pas une donnée sensible. Fais valider ce choix par la référente.
+- Option B : dépôt direct sur l'hébergement WordPress (SFTP vers `wp-content/uploads/cartes/`). Cette option demande les accès de l'hébergeur.
+- Explique ensuite à la référente comment remplacer, **une seule fois**, la carte actuelle du site par un bloc Image (ou HTML) pointant vers cette URL. Prévois un texte alternatif. Le cache GitHub Pages est d'environ 10 min ; c'est acceptable.
+
+### Tâche 4 (§ 5.2) — Google Drive
+- Dossier « Cartes » (la référente fournit l'ID ; partagé en **éditeur** avec le compte de service).
+- Les 4 PNG (et les SVG si utile) doivent **garder le même ID de fichier** d'une mise à jour à l'autre : utilise `files.update` avec un nouveau contenu, jamais supprimer puis recréer. Les liens et les usages existants restent ainsi valides.
+- Attention : un compte de service n'a pas de quota de stockage propre. Fais créer les fichiers une première fois par la référente (ou utilise un Drive partagé), puis le compte de service met à jour leur contenu. Vérifie que ça fonctionne.
+
+### Tâche 5 (§ 5.3) — Template Google Slides (galerie de modèles)
+- Le template est dans la galerie de modèles Google Workspace de Bluesquare. Demande à la référente l'ID du fichier et vérifie qu'elle (ou le compte qui déploie le script) a les droits d'**édition**.
+- Écris un Apps Script (dans `apps-script/`, déployé sur le template ou en script autonome) qui :
+  1. parcourt toutes les images du template ;
+  2. repère celles dont le **texte alternatif** contient `carte:<nom>` (ex. `carte:1_slides_projets`, `carte:3_slides_presence`) ;
+  3. les remplace par le PNG correspondant du dossier Drive, en conservant position et taille (`Image.replace(blob, false)` : vérifie le comportement exact) ;
+  4. tourne via un déclencheur horaire quotidien **après** le workflow (ex. 6 h Europe/Paris).
+- Seules les **nouvelles** présentations créées depuis la galerie auront les cartes à jour : les copies existantes ne changent pas. Dis-le clairement à la référente.
+- Donne à la référente la marche à suivre pour poser le texte alternatif (clic droit sur l'image → Texte alternatif) sur chaque carte du template.
+- Optionnel, à proposer : mettre aussi à jour la liste textuelle des pays par région de la diapo « Footprint of 250+ projects » (voir `docs/references/diapo_footprint_projets.png`) à partir de la colonne `region` du Sheet. Les noms y sont en anglais : il faudrait alors une colonne `pays_en` dans le Sheet.
+
+### Tâche 6 (§ 5.4) — Canva (manuel)
+Bluesquare a **Canva Pro**. Le remplacement automatique d'une image dans un design existant (autofill) demande Canva Enterprise, donc **pas d'automatisation ici**. Rédige dans le README la procédure manuelle : ouvrir le flyer → clic sur la carte → Remplacer → Google Drive → dossier Cartes → `4_canva.png` → exporter en PDF vers le Drive.
+
+### Tâche 7 — Recette
+- Lance le workflow à la main ; vérifie les 4 destinations.
+- Test de bout en bout avec la référente : elle ajoute un pays fictif dans le Sheet → la carte change partout après le déclenchement manuel → elle le retire.
+- Compare chaque sortie avec `docs/references/` (mêmes couleurs, même cadrage, aucune bulle ni marqueur).
+
+## 6. Contraintes
+
+- Les secrets (clé du compte de service, jetons) vont **uniquement** dans les secrets GitHub ou les propriétés Apps Script, jamais dans le dépôt.
+- Ne supprime jamais un fichier Drive, une image du template ou un fichier WordPress existant sans l'accord explicite de la référente.
+- Les cartes n'ont **pas de bulle « N »** ni de marqueur : le code le supporte encore (colonnes `marqueur_*`), mais elles restent vides.
+- Langue : messages, README et commentaires en français.
+- Toujours écrire « Apache Superset », jamais « Superset » seul, si le produit est mentionné.
+
+## 7. Points encore ouverts (à confirmer avec la référente, ne pas trancher seul)
+
+1. **Mali et Guinée** : notés « présence » dans la colonne `equipe`, mais affichés comme simples « projets » sur l'ancienne carte Canva. Lequel est juste ?
+2. **Burundi** : noté « bureau ». C'est une lecture de l'ancienne carte, à confirmer.
+3. Hébergement de l'URL fixe du site (Tâche 3 : A ou B).
+4. Qui crée le compte de service Google et le dépôt GitHub.
+
+## 8. Décisions prises
+
+- **Accès Google : option B, sans clé** (décision de la référente, 24/11/2026). Fédération d'identité GitHub → Google Cloud via `google-github-actions/auth`, variables GitHub `GCP_WORKLOAD_IDENTITY_PROVIDER` et `GCP_SERVICE_ACCOUNT` (non secrètes). Le secret `GOOGLE_SERVICE_ACCOUNT_JSON` reste supporté par le script mais n'est pas utilisé. Procédure pour l'admin Google Cloud : `docs/acces-google.md`.
+- **Auteur des commits** : compte GitHub `lrenault-blsqr`, avec son adresse masquée (jamais l'adresse professionnelle, le dépôt est public). Avant le premier push, récupère l'ID numérique (`gh api users/lrenault-blsqr --jq .id`) et règle `git config user.email "ID+lrenault-blsqr@users.noreply.github.com"`, puis `git commit --amend --reset-author --no-edit`.
+- **Dépôt** : https://github.com/BLSQ/cartes-bluesquare (public, vide au 30/11/2026). Le contenu a été nettoyé avant publication : pas de nom ni d'e-mail personnel, diapo « présence » recadrée sur la carte.

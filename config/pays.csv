@@ -1,0 +1,47 @@
+pays,code,region,projets,equipe
+Algérie,DZA,Afrique du Nord,X,
+Tunisie,TUN,Afrique du Nord,X,
+Maroc,MAR,Afrique du Nord,X,
+Bénin,BEN,Afrique de l'Ouest,X,présence
+Burkina Faso,BFA,Afrique de l'Ouest,X,bureau
+Côte d'Ivoire,CIV,Afrique de l'Ouest,X,bureau
+Guinée,GIN,Afrique de l'Ouest,X,présence
+Liberia,LBR,Afrique de l'Ouest,X,
+Mali,MLI,Afrique de l'Ouest,X,présence
+Mauritanie,MRT,Afrique de l'Ouest,X,
+Niger,NER,Afrique de l'Ouest,X,bureau
+Nigeria,NGA,Afrique de l'Ouest,X,
+Sénégal,SEN,Afrique de l'Ouest,X,bureau
+Gambie,GMB,Afrique de l'Ouest,X,
+Cameroun,CMR,Afrique centrale,X,bureau
+Burundi,BDI,Afrique centrale,X,bureau
+République centrafricaine,CAF,Afrique centrale,X,
+République du Congo,COG,Afrique centrale,X,
+République démocratique du Congo,COD,Afrique centrale,X,bureau
+Tchad,TCD,Afrique centrale,X,
+Éthiopie,ETH,Afrique de l'Est et australe,X,
+Kenya,KEN,Afrique de l'Est et australe,X,présence
+Tanzanie,TZA,Afrique de l'Est et australe,X,
+Ouganda,UGA,Afrique de l'Est et australe,X,
+Madagascar,MDG,Afrique de l'Est et australe,X,
+Rwanda,RWA,Afrique de l'Est et australe,X,
+Malawi,MWI,Afrique de l'Est et australe,X,
+Zimbabwe,ZWE,Afrique de l'Est et australe,X,présence
+Soudan du Sud,SDS,Afrique de l'Est et australe,X,
+Yémen,YEM,Afrique de l'Est et australe,X,
+Haïti,HTI,Amériques,X,
+Bangladesh,BGD,Asie,X,
+Kirghizistan,KGZ,Asie,X,
+Laos,LAO,Asie,X,
+Liban,LBN,Asie,X,
+Birmanie (Myanmar),MMR,Asie,X,
+Népal,NPL,Asie,X,
+Tadjikistan,TJK,Asie,X,
+Cambodge,KHM,Asie,X,
+Belgique,BEL,Europe,X,bureau
+Suisse,CHE,Europe,X,
+Ukraine,UKR,Europe,X,
+France,FRA,Europe,,présence
+Allemagne,DEU,Europe,,présence
+Pays-Bas,NLD,Europe,,présence
+Portugal,PRT,Europe,,présence

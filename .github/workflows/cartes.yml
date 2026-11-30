@@ -1,0 +1,105 @@
+# Régénère les 4 cartes à partir du Google Sheet et les publie si elles ont changé.
+name: Cartes
+
+on:
+  schedule:
+    - cron: "0 3 * * *" # chaque nuit à 3 h UTC (4 h à Paris en hiver, 5 h en été)
+  workflow_dispatch: # bouton « Run workflow » dans l'onglet Actions
+    inputs:
+      forcer:
+        description: "Republier même si les cartes n'ont pas changé"
+        type: boolean
+        default: false
+
+permissions:
+  contents: write # pour enregistrer l'empreinte des cartes publiées (etat/empreinte.txt)
+  id-token: write # pour se connecter à Google sans clé (fédération d'identité)
+
+concurrency: # jamais deux mises à jour en même temps
+  group: cartes
+  cancel-in-progress: false
+
+jobs:
+  cartes:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - name: Installer les dépendances
+        run: |
+          pip install -r requirements.txt
+          playwright install --with-deps chromium
+
+      - name: Tests
+        run: python -m unittest discover tests
+
+      - name: Se connecter à Google (sans clé)
+        # valeurs non secrètes, dans Settings → Secrets and variables → Actions → Variables
+        uses: google-github-actions/auth@v2
+        with:
+          workload_identity_provider: ${{ vars.GCP_WORKLOAD_IDENTITY_PROVIDER }}
+          service_account: ${{ vars.GCP_SERVICE_ACCOUNT }}
+
+      - name: Lire le Google Sheet et générer les cartes
+        run: python scripts/generer_cartes.py sortie
+
+      - name: Comparer avec les cartes déjà publiées
+        id: comparer
+        env:
+          FORCER: ${{ inputs.forcer }}
+        run: |
+          # empreinte des 4 SVG (les PNG en sont tirés) ; identique = rien à republier
+          nouvelle=$(cd sortie && sha256sum *.svg | sha256sum | cut -d' ' -f1)
+          ancienne=$(cat etat/empreinte.txt 2>/dev/null || echo aucune)
+          echo "empreinte=$nouvelle" >> "$GITHUB_OUTPUT"
+          if [ "$nouvelle" = "$ancienne" ] && [ "$FORCER" != "true" ]; then
+            echo "changement=non" >> "$GITHUB_OUTPUT"
+            echo "### ✅ Cartes identiques à la version publiée : rien n'est republié." >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "changement=oui" >> "$GITHUB_OUTPUT"
+            echo "### 🗺️ Cartes modifiées : publication." >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+      - name: Joindre les cartes au résultat (téléchargeables 30 jours)
+        uses: actions/upload-artifact@v4
+        with:
+          name: cartes
+          path: |
+            sortie/*.svg
+            sortie/*.png
+          retention-days: 30
+
+      # Publication (à venir) — chaque étape avec : if: steps.comparer.outputs.changement == 'oui'
+      #   tâche 3 : site web (URL fixe)
+      #   tâche 4 : Google Drive, dossier « Cartes »
+
+      - name: Enregistrer l'empreinte des cartes publiées
+        if: steps.comparer.outputs.changement == 'oui'
+        env:
+          EMPREINTE: ${{ steps.comparer.outputs.empreinte }}
+        run: |
+          mkdir -p etat
+          echo "$EMPREINTE" > etat/empreinte.txt
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add etat/empreinte.txt
+          git diff --cached --quiet || { git commit -m "Cartes publiées : empreinte mise à jour"; git push; }
+
+  garder-actif:
+    # Sur un dépôt public, GitHub met en pause les tâches planifiées après 60 jours sans
+    # activité. Réactiver le workflow chaque nuit remet ce compteur à zéro.
+    if: github.event_name == 'schedule'
+    runs-on: ubuntu-latest
+    permissions:
+      actions: write
+    steps:
+      - name: Réactiver la tâche de nuit
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh api -X PUT "repos/${{ github.repository }}/actions/workflows/cartes.yml/enable"

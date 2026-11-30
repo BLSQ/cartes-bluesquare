@@ -1,0 +1,385 @@
+"""Génère les cartes pays Bluesquare (SVG + PNG) à partir de deux tableaux.
+
+- cartes : une ligne par carte (cadrage, couleurs, marqueur, largeur)
+- pays   : une ligne par pays ; colonnes de données (projets, equipe…) dont la valeur
+           choisit la couleur définie dans « cartes » (ex. bureau=#001CA3), vide = non coloré
+
+Les deux tableaux sont lus dans le Google Sheet (onglets « pays » et « cartes ») ou,
+pour les tests hors ligne, dans config/pays.csv et config/cartes.csv.
+
+Usage :
+    python generer_cartes.py [dossier_sortie] [--source sheet|csv] [--verifier] [--sans-png]
+
+Lecture du Google Sheet avec un compte de service Google, de deux façons :
+- sans clé (choix retenu) : dans GitHub Actions, l'action google-github-actions/auth
+  (fédération d'identité) prépare des identifiants temporaires et définit
+  GOOGLE_APPLICATION_CREDENTIALS ; voir docs/acces-google.md ;
+- avec une clé JSON : contenu du fichier dans GOOGLE_SERVICE_ACCOUNT_JSON.
+Le Sheet doit être partagé en lecteur avec l'adresse e-mail du compte de service.
+
+Si les données contiennent une erreur (onglet ou colonne manquant, code pays
+inconnu, valeur sans couleur…), aucune carte n'est générée et le script
+s'arrête avec un message qui dit quoi corriger.
+"""
+import argparse, csv, json, math, os, sys, pathlib
+
+RACINE = pathlib.Path(__file__).resolve().parent.parent
+GEOJSON = RACINE / "data" / "ne_50m_admin_0_countries.geojson"
+CONFIG = RACINE / "config"
+SHEET_ID = os.environ.get("CARTES_SHEET_ID", "13kvDS7KkNTK3dwobGDuGsjX5GujeCKgxbyrl4vsE4yA")
+
+ONGLETS = ("pays", "cartes")
+COLONNES = {  # colonnes obligatoires de chaque onglet
+    "pays": ["pays", "code", "region", "projets", "equipe"],
+    "cartes": ["carte", "donnees", "cadrage", "fond", "couleur_terre", "couleur_bordure",
+               "epaisseur_bordure", "couleurs", "largeur_px"],
+}
+
+CADRAGES = {  # lon_min, lon_max, lat_min, lat_max
+    "monde": (-170, 190, -57, 83),
+    "afrique": (-26, 62, -37, 44),
+    "europe_afrique": (-20, 56, -36, 71),
+}
+
+
+class ErreurDonnees(Exception):
+    """Problème(s) dans les données : liste de messages destinés à la personne qui édite le Sheet."""
+
+    def __init__(self, messages):
+        super().__init__("\n".join(messages))
+        self.messages = list(messages)
+
+
+# ---------------------------------------------------------------- lecture des données
+
+def _tableau(entetes, lignes):
+    """Transforme des lignes brutes en dictionnaires.
+
+    Les en-têtes sont mis en minuscules, les lignes entièrement vides ignorées.
+    Chaque ligne garde son numéro dans le tableau (« _ligne », en-tête = ligne 1).
+    """
+    entetes = [str(e).strip().lower() for e in entetes]
+    resultat = []
+    for n, ligne in enumerate(lignes, start=2):
+        cellules = [_texte(v) for v in ligne] + [""] * (len(entetes) - len(ligne))
+        if not any(cellules):
+            continue
+        d = {e: v for e, v in zip(entetes, cellules) if e}
+        d["_ligne"] = n
+        resultat.append(d)
+    return {"entetes": [e for e in entetes if e], "lignes": resultat}
+
+
+def _texte(v):
+    # le Sheet renvoie des nombres (2400.0) : on les remet sous forme de texte (2400)
+    if isinstance(v, float) and v.is_integer():
+        v = int(v)
+    return "" if v is None else str(v).strip()
+
+
+def lire_csv():
+    tables = {}
+    for onglet in ONGLETS:
+        chemin_csv = CONFIG / f"{onglet}.csv"
+        if not chemin_csv.exists():
+            raise ErreurDonnees([f"Fichier {chemin_csv.relative_to(RACINE)} introuvable."])
+        with open(chemin_csv, encoding="utf-8", newline="") as f:
+            lignes = list(csv.reader(f))
+        tables[onglet] = _tableau(lignes[0] if lignes else [], lignes[1:])
+    return tables
+
+
+def lire_sheet():
+    import google.auth, google.auth.exceptions
+    from google.oauth2 import service_account
+    from google.auth.transport.requests import AuthorizedSession
+
+    portee = ["https://www.googleapis.com/auth/spreadsheets.readonly"]
+    try:
+        if os.environ.get("GOOGLE_SERVICE_ACCOUNT_JSON"):
+            info = json.loads(os.environ["GOOGLE_SERVICE_ACCOUNT_JSON"])
+            identifiants = service_account.Credentials.from_service_account_info(info, scopes=portee)
+        elif os.environ.get("GOOGLE_APPLICATION_CREDENTIALS"):
+            # fichier de clé, ou identifiants temporaires de la fédération d'identité (sans clé)
+            identifiants, _ = google.auth.default(scopes=portee)
+        else:
+            raise ErreurDonnees([
+                "Aucun accès Google configuré : renseignez les variables GitHub GCP_WORKLOAD_IDENTITY_PROVIDER "
+                "et GCP_SERVICE_ACCOUNT (voir docs/acces-google.md), ou utilisez --source csv pour un test "
+                "hors ligne."])
+    except (ValueError, KeyError, google.auth.exceptions.GoogleAuthError) as e:
+        raise ErreurDonnees([f"Les identifiants Google sont illisibles ou refusés ({e}). "
+                             "Vérifiez la configuration décrite dans docs/acces-google.md."])
+
+    session = AuthorizedSession(identifiants)
+    base = f"https://sheets.googleapis.com/v4/spreadsheets/{SHEET_ID}"
+    rep = session.get(base, params={"fields": "sheets.properties.title"}, timeout=60)
+    if rep.status_code in (403, 404):
+        raise ErreurDonnees([
+            f"Le compte de service {getattr(identifiants, 'service_account_email', None) or '(adresse inconnue)'} ne peut pas ouvrir le Google Sheet "
+            f"(erreur {rep.status_code}). Vérifiez que le Sheet est partagé en « Lecteur » avec cette adresse "
+            "et que l'ID du Sheet est correct."])
+    rep.raise_for_status()
+
+    # on tolère les majuscules et les espaces en trop dans les noms d'onglets (« Pays », « pays ␣»)
+    titres = {t["properties"]["title"].strip().lower(): t["properties"]["title"]
+              for t in rep.json().get("sheets", [])}
+    manquants = [o for o in ONGLETS if o not in titres]
+    if manquants:
+        raise ErreurDonnees([
+            f"Onglet « {o} » introuvable dans le Google Sheet "
+            f"(onglets présents : {', '.join(titres.values()) or 'aucun'})." for o in manquants])
+
+    plages = ["'" + titres[o].replace("'", "''") + "'" for o in ONGLETS]
+    rep = session.get(f"{base}/values:batchGet", timeout=60,
+                      params=[("ranges", p) for p in plages] + [("valueRenderOption", "UNFORMATTED_VALUE")])
+    rep.raise_for_status()
+    tables = {}
+    for onglet, plage in zip(ONGLETS, rep.json()["valueRanges"]):
+        valeurs = plage.get("values", [])
+        tables[onglet] = _tableau(valeurs[0] if valeurs else [], valeurs[1:])
+    return tables
+
+
+# ---------------------------------------------------------------- validation
+
+def nombre(texte):
+    return float(str(texte).replace(",", "."))  # accepte 1,5 comme 1.5
+
+
+def lire_couleurs(texte):
+    """« bureau=#001CA2;présence=#4361EE » → {"bureau": "#001CA2", "présence": "#4361EE"}"""
+    couleurs = {}
+    for paire in texte.split(";"):
+        if not paire.strip():
+            continue  # point-virgule en trop
+        valeur, sep, hexa = paire.partition("=")
+        if not sep or not valeur.strip() or not hexa.strip():
+            raise ValueError(paire.strip())
+        couleurs[valeur.strip().lower()] = hexa.strip()
+    return couleurs
+
+
+def statuts(carte, pays, couleurs):
+    """Valeur retenue pour chaque pays (code → valeur, "" = non coloré)."""
+    # plusieurs colonnes possibles (ex. equipe+projets) : la première non vide l'emporte
+    colonnes = [x.strip() for x in carte["donnees"].split("+")]
+    statut = {}
+    for p in pays:
+        valeurs = [(p.get(col) or "").strip().lower() for col in colonnes]
+        statut[p["code"]] = next((v for v in valeurs if v), "")
+    if "*" in couleurs:  # une seule couleur pour toute valeur non vide
+        statut = {k: ("*" if v else "") for k, v in statut.items()}
+    return statut
+
+
+def valider(tables, codes_connus):
+    """Vérifie les deux tableaux ; lève ErreurDonnees avec la liste complète des problèmes."""
+    erreurs = []
+    for onglet in ONGLETS:
+        absentes = [c for c in COLONNES[onglet] if c not in tables[onglet]["entetes"]]
+        if absentes:
+            erreurs.append(f"Onglet « {onglet} » : colonne(s) manquante(s) : {', '.join(absentes)} "
+                           f"(colonnes présentes : {', '.join(tables[onglet]['entetes']) or 'aucune'}).")
+    if erreurs:
+        raise ErreurDonnees(erreurs)  # inutile d'aller plus loin
+
+    pays, cartes = tables["pays"]["lignes"], tables["cartes"]["lignes"]
+
+    vus = {}
+    for p in pays:
+        p["code"] = p["code"].upper()
+        ou = f"Onglet « pays », ligne {p['_ligne']} ({p['pays'] or 'sans nom'})"
+        if not p["code"]:
+            erreurs.append(f"{ou} : la colonne « code » est vide.")
+        elif p["code"] not in codes_connus:
+            erreurs.append(f"{ou} : code pays « {p['code']} » inconnu. Utilisez le code ADM0_A3 "
+                           "de Natural Earth (ex. SDS pour le Soudan du Sud).")
+        elif p["code"] in vus:
+            erreurs.append(f"{ou} : le code « {p['code']} » est déjà utilisé ligne {vus[p['code']]}.")
+        else:
+            vus[p["code"]] = p["_ligne"]
+
+    noms = {}
+    for c in cartes:
+        nom = c["carte"]
+        ou = f"Onglet « cartes », ligne {c['_ligne']} ({nom or 'sans nom'})"
+        if not nom:
+            erreurs.append(f"{ou} : la colonne « carte » est vide.")
+        elif nom in noms:
+            erreurs.append(f"{ou} : la carte « {nom} » est déjà définie ligne {noms[nom]}.")
+        else:
+            noms[nom] = c["_ligne"]
+        if c["cadrage"] not in CADRAGES:
+            erreurs.append(f"{ou} : cadrage « {c['cadrage']} » inconnu "
+                           f"(valeurs possibles : {', '.join(CADRAGES)}).")
+        try:
+            if int(nombre(c["largeur_px"])) <= 0:
+                raise ValueError
+        except ValueError:
+            erreurs.append(f"{ou} : largeur_px « {c['largeur_px']} » n'est pas un nombre entier positif.")
+        if c["epaisseur_bordure"]:
+            try:
+                nombre(c["epaisseur_bordure"])
+            except ValueError:
+                erreurs.append(f"{ou} : epaisseur_bordure « {c['epaisseur_bordure']} » n'est pas un nombre.")
+        for col in ("couleur_terre", "couleur_bordure", "fond"):
+            if not c[col]:
+                erreurs.append(f"{ou} : la colonne « {col} » est vide.")
+        colonnes = [x.strip() for x in c["donnees"].split("+")]
+        inconnues = [x for x in colonnes if x not in tables["pays"]["entetes"]]
+        if not c["donnees"] or inconnues:
+            erreurs.append(f"{ou} : donnees « {c['donnees']} » : colonne(s) absente(s) de l'onglet « pays »"
+                           f"{' : ' + ', '.join(inconnues) if inconnues else ''}.")
+            continue
+        try:
+            couleurs = lire_couleurs(c["couleurs"])
+        except ValueError as e:
+            erreurs.append(f"{ou} : couleurs : « {e} » ne suit pas la forme valeur=#RRGGBB "
+                           "(ex. bureau=#001CA2;présence=#4361EE).")
+            continue
+        statut = statuts(c, pays, couleurs)
+        for p in pays:
+            v = statut.get(p["code"], "")
+            if v and v not in couleurs:
+                erreurs.append(f"Onglet « pays », ligne {p['_ligne']} ({p['pays']}) : la valeur « {v} » "
+                               f"n'a pas de couleur dans la carte « {nom} » (onglet « cartes », colonne "
+                               f"couleurs : {c['couleurs']}).")
+    if erreurs:
+        raise ErreurDonnees(erreurs)
+    return pays, cartes
+
+
+# ---------------------------------------------------------------- dessin
+
+def miller(lon, lat):
+    y = 1.25 * math.log(math.tan(math.pi / 4 + 0.4 * math.radians(lat)))
+    return math.radians(lon), -y
+
+
+def chemin(geom, proj, decalage):
+    polys = geom["coordinates"] if geom["type"] == "MultiPolygon" else [geom["coordinates"]]
+    parts = []
+    for poly in polys:
+        for ring in poly:
+            # un morceau entièrement à l'ouest du cadrage est recollé à l'est (Tchoukotka, Fidji…)
+            d = 360 if decalage and max(lon for lon, _ in ring) <= decalage else 0
+            pts = [proj(lon + d, lat) for lon, lat in ring]
+            parts.append("M" + "L".join(f"{x:.1f},{y:.1f}" for x, y in pts) + "Z")
+    return "".join(parts)
+
+
+def marqueur(x, y, lettre, s):
+    # goutte inversée dont la pointe est en (x, y)
+    r = 14 * s
+    cy = y - r * 1.9
+    return (
+        f'<g><path d="M{x:.1f},{y:.1f} L{x - r * 0.75:.1f},{cy + r * 0.66:.1f} '
+        f'A{r:.1f},{r:.1f} 0 1 1 {x + r * 0.75:.1f},{cy + r * 0.66:.1f} Z" '
+        f'fill="#1E88E5" stroke="#FFFFFF" stroke-width="{2.5 * s:.1f}"/>'
+        f'<circle cx="{x:.1f}" cy="{cy:.1f}" r="{r * 0.68:.1f}" fill="#5C7CBF"/>'
+        f'<text x="{x:.1f}" y="{cy + r * 0.32:.1f}" text-anchor="middle" '
+        f'font-family="Arial, sans-serif" font-weight="700" font-size="{r * 0.9:.1f}" '
+        f'fill="#FFFFFF">{lettre}</text></g>'
+    )
+
+
+def dessiner(c, pays, monde):
+    """Renvoie (svg, largeur, hauteur) pour une carte."""
+    lon0, lon1, lat0, lat1 = CADRAGES[c["cadrage"]]
+    x0, y1 = miller(lon0, lat0)
+    x1, y0 = miller(lon1, lat1)
+    largeur = int(nombre(c["largeur_px"]))
+    k = largeur / (x1 - x0)
+    hauteur = round((y1 - y0) * k)
+
+    def proj(lon, lat):
+        x, y = miller(lon, max(min(lat, 85), -85))
+        return (x - x0) * k, (y - y0) * k
+
+    couleurs = lire_couleurs(c["couleurs"])
+    statut = statuts(c, pays, couleurs)
+    trait = nombre(c["epaisseur_bordure"]) if c["epaisseur_bordure"] else max(0.4, largeur / 2000)
+    corps = []
+    for f in monde:
+        code = f["properties"]["ADM0_A3"]
+        remplissage = couleurs.get(statut.get(code, ""), c["couleur_terre"])
+        corps.append(
+            f'<path d="{chemin(f["geometry"], proj, lon0 + 1 if c["cadrage"] == "monde" else None)}" fill="{remplissage}" '
+            f'stroke="{c["couleur_bordure"]}" stroke-width="{trait:.2f}" '
+            f'stroke-linejoin="round"><title>{f["properties"]["NAME_FR"]}</title></path>'
+        )
+    if c.get("marqueur_lettre"):  # non utilisé actuellement : les cartes n'ont pas de marqueur
+        mx, my = proj(nombre(c["marqueur_lon"]), nombre(c["marqueur_lat"]))
+        corps.append(marqueur(mx, my, c["marqueur_lettre"], nombre(c["taille_marqueur"])))
+    fond = "" if c["fond"] == "transparent" else f'<rect width="100%" height="100%" fill="{c["fond"]}"/>'
+    svg = (
+        f'<svg xmlns="http://www.w3.org/2000/svg" width="{largeur}" height="{hauteur}" '
+        f'viewBox="0 0 {largeur} {hauteur}">{fond}{"".join(corps)}</svg>'
+    )
+    return svg, largeur, hauteur
+
+
+def rendre_png(sortie, fichiers):
+    # PNG transparents via le navigateur
+    from playwright.sync_api import sync_playwright
+    with sync_playwright() as pw:
+        nav = pw.chromium.launch()
+        for nom, w, h in fichiers:
+            page = nav.new_page(viewport={"width": w, "height": h}, device_scale_factor=2)
+            page.goto((sortie / f"{nom}.svg").resolve().as_uri())
+            page.screenshot(path=str(sortie / f"{nom}.png"), omit_background=True)
+            page.close()
+        nav.close()
+
+
+# ---------------------------------------------------------------- programme principal
+
+def signaler(messages):
+    print(f"\n✖ Cartes NON générées : {len(messages)} problème(s) à corriger dans le Google Sheet.\n",
+          file=sys.stderr)
+    for m in messages:
+        print(f"  • {m}", file=sys.stderr)
+        if os.environ.get("GITHUB_ACTIONS"):
+            print(f"::error title=Cartes non générées::{m}")  # affiché en rouge dans GitHub Actions
+    print("\nRien n'a été publié : les cartes en ligne restent celles d'avant.", file=sys.stderr)
+
+
+def main(argv=None):
+    ap = argparse.ArgumentParser(description="Génère les cartes pays Bluesquare (SVG + PNG).")
+    ap.add_argument("sortie", nargs="?", default=str(RACINE / "sortie"), help="dossier de sortie")
+    ap.add_argument("--source", choices=["sheet", "csv"], default="sheet",
+                    help="sheet = Google Sheet (par défaut) ; csv = config/*.csv, pour tester hors ligne")
+    ap.add_argument("--verifier", action="store_true", help="vérifie les données sans générer de fichier")
+    ap.add_argument("--sans-png", action="store_true", help="génère seulement les SVG (sans navigateur)")
+    args = ap.parse_args(argv)
+
+    monde = json.load(open(GEOJSON, encoding="utf-8"))["features"]
+    monde = [f for f in monde if f["properties"]["ADM0_A3"] != "ATA"]  # sans Antarctique
+    codes_connus = {f["properties"]["ADM0_A3"] for f in monde}
+
+    try:
+        tables = lire_sheet() if args.source == "sheet" else lire_csv()
+        pays, cartes = valider(tables, codes_connus)
+    except ErreurDonnees as e:
+        signaler(e.messages)
+        return 1
+    print(f"Données lues ({args.source}) : {len(pays)} pays, {len(cartes)} cartes. Aucune erreur.")
+    if args.verifier:
+        return 0
+
+    sortie = pathlib.Path(args.sortie)
+    sortie.mkdir(parents=True, exist_ok=True)
+    fichiers = []
+    for c in cartes:
+        svg, largeur, hauteur = dessiner(c, pays, monde)
+        (sortie / f"{c['carte']}.svg").write_text(svg, encoding="utf-8")
+        fichiers.append((c["carte"], largeur, hauteur))
+    if not args.sans_png:
+        rendre_png(sortie, fichiers)
+    print("Cartes générées :", ", ".join(n for n, *_ in fichiers))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

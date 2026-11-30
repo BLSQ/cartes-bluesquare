@@ -1,0 +1,5 @@
+carte,usage,donnees,cadrage,fond,couleur_terre,couleur_bordure,epaisseur_bordure,couleurs,largeur_px
+1_slides_projets,Slides « Footprint of 250+ projects »,projets,monde,transparent,#303755,#182041,1.2,x=#4361EE,2400
+2_site_web,Site WordPress,projets,monde,transparent,#F9F9F9,#4361EE,0.25,x=#4361EE,1023
+3_slides_presence,Slides présence Bluesquare (collègues et bureaux),equipe,europe_afrique,transparent,#F1F1F1,#FFFFFF,1.5,bureau=#001CA2;présence=#4361EE,800
+4_canva,Flyers Canva (PDF dans le Drive),equipe+projets,europe_afrique,transparent,#F1F1F1,#FFFFFF,1.5,bureau=#182041;présence=#182041;x=#4361EE,800
