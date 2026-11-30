@@ -1,4 +1,7 @@
-# Régénère les 4 cartes à partir du Google Sheet et les publie si elles ont changé.
+# Régénère les 4 cartes à partir du Google Sheet (onglets publiés sur le web, sans compte Google)
+# et les publie sur GitHub Pages si elles ont changé :
+#   https://blsq.github.io/cartes-bluesquare/<carte>.svg|png  (adresses fixes)
+# Le site web affiche 2_site_web.svg ; le script Google (apps-script/) récupère les PNG pour Drive et Slides.
 name: Cartes
 
 on:
@@ -12,8 +15,7 @@ on:
         default: false
 
 permissions:
-  contents: write # pour enregistrer l'empreinte des cartes publiées (etat/empreinte.txt)
-  id-token: write # pour se connecter à Google sans clé (fédération d'identité)
+  contents: read
 
 concurrency: # jamais deux mises à jour en même temps
   group: cartes
@@ -23,6 +25,9 @@ jobs:
   cartes:
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    outputs:
+      changement: ${{ steps.comparer.outputs.changement }}
+      empreinte: ${{ steps.comparer.outputs.empreinte }}
     steps:
       - uses: actions/checkout@v4
 
@@ -39,15 +44,8 @@ jobs:
       - name: Tests
         run: python -m unittest discover tests
 
-      - name: Se connecter à Google (sans clé)
-        # valeurs non secrètes, dans Settings → Secrets and variables → Actions → Variables
-        uses: google-github-actions/auth@v2
-        with:
-          workload_identity_provider: ${{ vars.GCP_WORKLOAD_IDENTITY_PROVIDER }}
-          service_account: ${{ vars.GCP_SERVICE_ACCOUNT }}
-
       - name: Lire le Google Sheet et générer les cartes
-        run: python scripts/generer_cartes.py sortie
+        run: python scripts/generer_cartes.py sortie # source par défaut : onglets publiés sur le web
 
       - name: Comparer avec les cartes déjà publiées
         id: comparer
@@ -75,14 +73,52 @@ jobs:
             sortie/*.png
           retention-days: 30
 
-      # Publication (à venir) — chaque étape avec : if: steps.comparer.outputs.changement == 'oui'
-      #   tâche 3 : site web (URL fixe)
-      #   tâche 4 : Google Drive, dossier « Cartes »
-
-      - name: Enregistrer l'empreinte des cartes publiées
+      - name: Préparer le site (cartes + empreinte)
         if: steps.comparer.outputs.changement == 'oui'
         env:
           EMPREINTE: ${{ steps.comparer.outputs.empreinte }}
+        run: |
+          mkdir -p site
+          cp sortie/*.svg sortie/*.png site/
+          cp pages/index.html site/
+          echo "$EMPREINTE" > site/empreinte.txt # lue par le script Google pour savoir s'il y a du nouveau
+
+      - name: Envoyer le site à GitHub Pages
+        if: steps.comparer.outputs.changement == 'oui'
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+
+  publier:
+    # GitHub Pages doit être activé une fois : Settings → Pages → Source : « GitHub Actions »
+    needs: cartes
+    if: needs.cartes.outputs.changement == 'oui'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deploiement.outputs.page_url }}
+    steps:
+      - name: Publier sur GitHub Pages
+        id: deploiement
+        uses: actions/deploy-pages@v4
+
+  enregistrer:
+    # seulement après une publication réussie : sinon on réessaie la nuit suivante
+    needs: [cartes, publier]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write # pour enregistrer l'empreinte des cartes publiées (etat/empreinte.txt)
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Enregistrer l'empreinte des cartes publiées
+        env:
+          EMPREINTE: ${{ needs.cartes.outputs.empreinte }}
         run: |
           mkdir -p etat
           echo "$EMPREINTE" > etat/empreinte.txt

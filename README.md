@@ -2,7 +2,7 @@
 
 Ce dépôt fabrique automatiquement les 4 cartes « pays où nous travaillons » de Bluesquare à partir d'**un seul Google Sheet**. Vous modifiez le Sheet, les cartes se mettent à jour partout.
 
-> 🚧 **Mise en place en cours.** Certaines étapes ci-dessous (lecture du Sheet, mise à jour automatique, Drive, Slides, site) sont en cours de construction. Ce document sera complété au fur et à mesure.
+> 🚧 **Mise en place en cours.** Certaines étapes ci-dessous (site web, Drive, Slides) sont en cours d'installation. Ce document sera complété au fur et à mesure.
 
 ---
 
@@ -10,6 +10,10 @@ Ce dépôt fabrique automatiquement les 4 cartes « pays où nous travaillons »
 
 Ouvrez le Google Sheet :
 https://docs.google.com/spreadsheets/d/13kvDS7KkNTK3dwobGDuGsjX5GujeCKgxbyrl4vsE4yA/edit
+
+> ⚠️ **Les onglets `pays` et `cartes` sont publiés sur le web** (Fichier → Partager → Publier sur le web) : c'est ainsi que la mise à jour automatique les lit, sans compte Google. Toute personne qui a le lien peut les lire. **N'y mettez jamais d'information confidentielle.** Si besoin, utilisez un autre onglet : il n'est pas publié. Ne désactivez pas la publication et ne la restreignez pas aux comptes Bluesquare : les cartes ne se mettraient plus à jour.
+>
+> Une modification du Sheet est visible par la mise à jour automatique au bout de **5 minutes environ**.
 
 ### Onglet `pays` : une ligne par pays
 
@@ -35,7 +39,7 @@ Couleurs, cadrage, taille… **N'y touchez pas** sans en parler à la personne q
 
 ## 2. Quand les cartes se mettent-elles à jour ?
 
-- **Automatiquement chaque nuit** (vers 4 h du matin, heure de Paris ; 5 h en été).
+- **Automatiquement chaque nuit** : GitHub fabrique les cartes vers 4 h du matin, heure de Paris (5 h en été), et met à jour le site web. Vers 6 h, un script Google met à jour le Drive et le modèle Slides.
 - **À la demande** : voir ci-dessous.
 - Si rien n'a changé dans le Sheet, rien n'est republié.
 
@@ -45,7 +49,7 @@ Couleurs, cadrage, taille… **N'y touchez pas** sans en parler à la personne q
 2. Dans la colonne de gauche, cliquez sur **Cartes**.
 3. Cliquez sur le bouton **Run workflow** (à droite), puis à nouveau sur **Run workflow**.
    La case « Republier même si les cartes n'ont pas changé » sert seulement en cas de souci : laissez-la décochée.
-4. Attendez 3 à 5 minutes : une coche verte ✅ = tout s'est bien passé. Une croix rouge ❌ = cliquez dessus pour lire le message d'erreur (il est en français et indique quoi corriger dans le Sheet).
+4. Attendez 3 à 5 minutes : une coche verte ✅ = tout s'est bien passé (le Drive et le modèle Slides suivront le lendemain matin ; pour les mettre à jour tout de suite, voir [apps-script/LISEZMOI.md](apps-script/LISEZMOI.md), « Au quotidien »). Une croix rouge ❌ = cliquez dessus pour lire le message d'erreur (il est en français et indique quoi corriger dans le Sheet).
 
 ---
 
@@ -54,11 +58,13 @@ Couleurs, cadrage, taille… **N'y touchez pas** sans en parler à la personne q
 | Carte | Où | Mise à jour |
 |---|---|---|
 | `1_slides_projets` | Template Google Slides, diapo « Footprint of 250+ projects » | Automatique (le matin) |
-| `2_site_web` | Site web Bluesquare | Automatique (≈ 10 min de délai) |
+| `2_site_web` | Site web Bluesquare, depuis l'adresse fixe https://blsq.github.io/cartes-bluesquare/2_site_web.svg | Automatique (≈ 10 min de délai) |
 | `3_slides_presence` | Template Google Slides, diapo présence (collègues et bureaux) | Automatique (le matin) |
 | `4_canva` | Flyers Canva | **Manuelle**, voir § 4 |
 
-Les 4 cartes (PNG transparents, et SVG) sont aussi déposées dans le dossier Google Drive **« Cartes »**. Les fichiers sont remplacés sur place : leurs liens ne changent jamais.
+Les 4 cartes (PNG transparents) sont aussi déposées dans le dossier Google Drive **« Cartes »**. Les fichiers sont remplacés sur place : leurs liens ne changent jamais.
+
+Toutes les cartes (PNG et SVG) sont visibles sur https://blsq.github.io/cartes-bluesquare/ : ces adresses ne changent jamais.
 
 > ⚠️ **Google Slides** : seules les **nouvelles** présentations créées depuis la galerie de modèles auront les cartes à jour. Les présentations déjà créées ne changent pas.
 
@@ -81,12 +87,14 @@ Canva ne permet pas de remplacer une image automatiquement avec notre abonnement
   ```bash
   pip install -r requirements.txt
   playwright install chromium
-  python scripts/generer_cartes.py                 # lit le Google Sheet (accès : voir docs/acces-google.md)
+  python scripts/generer_cartes.py                 # lit les onglets du Google Sheet publiés sur le web
   python scripts/generer_cartes.py --source csv    # lit config/*.csv, sans réseau
   ```
   Les fichiers arrivent dans `sortie/`. Options utiles : `--verifier` (contrôle les données sans rien générer), `--sans-png` (SVG seulement, sans navigateur).
 - Si le Sheet contient une erreur (onglet ou colonne manquant, code pays inconnu ou en double, valeur sans couleur…), le script s'arrête **sans rien générer** et indique l'onglet, la ligne et quoi corriger.
 - Tests (hors ligne) : `python -m unittest discover tests`
-- Mise à jour automatique : `.github/workflows/cartes.yml` (chaque nuit à 3 h UTC + bouton manuel). Les cartes ne sont republiées que si l'empreinte des SVG diffère de `etat/empreinte.txt` (fichier mis à jour par le workflow lui-même). Les cartes de chaque exécution sont téléchargeables 30 jours (section « Artifacts » de l'exécution). **Première publication** après l'ajout d'une destination : lancer le workflow avec « Republier… » coché.
+- Lecture du Sheet : par défaut, les liens « Publier sur le web » (CSV) des onglets `pays` et `cartes`, définis dans `scripts/generer_cartes.py` (ou variables `CARTES_CSV_PAYS` / `CARTES_CSV_CARTES`). Aucun compte Google. L'accès par compte de service (`--source sheet`, `docs/acces-google.md`) reste possible mais n'est pas utilisé.
+- Mise à jour automatique : `.github/workflows/cartes.yml` (chaque nuit à 3 h UTC + bouton manuel). Les cartes sont publiées sur **GitHub Pages** (à activer une fois : *Settings → Pages → Source : GitHub Actions*), avec `empreinte.txt`. Les cartes ne sont republiées que si l'empreinte des SVG diffère de `etat/empreinte.txt` (fichier mis à jour par le workflow lui-même). Les cartes de chaque exécution sont téléchargeables 30 jours (section « Artifacts » de l'exécution). **Première publication** après l'ajout d'une destination : lancer le workflow avec « Republier… » coché.
+- Drive et modèle Slides : script Google `apps-script/Cartes.gs`, qui tourne avec le compte de la personne qui l'a installé (voir [apps-script/LISEZMOI.md](apps-script/LISEZMOI.md)).
 - Spécification détaillée : `docs/specification.md`. Consignes de développement : `CLAUDE.md`.
 - Aucun secret (clé de compte de service, jeton) ne doit être déposé dans ce dépôt : ils vont dans les secrets GitHub ou les propriétés Apps Script.

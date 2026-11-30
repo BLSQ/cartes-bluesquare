@@ -1,5 +1,7 @@
 # Accès Google sans clé (fédération d'identité GitHub → Google Cloud)
 
+> ℹ️ **Non utilisé actuellement** (décision du 30/11/2026) : la mise à jour lit les onglets du Sheet publiés sur le web, et un script Google met à jour Drive et Slides (voir `apps-script/LISEZMOI.md`). Ce guide reste valable si l'on revient un jour à un compte de service.
+
 Document destiné à la personne qui administre Google Cloud chez Bluesquare. Durée : environ 15 minutes, **une seule fois**.
 
 ## Principe

@@ -115,7 +115,7 @@ class TestSheet(unittest.TestCase):
              mock.patch("google.oauth2.service_account.Credentials.from_service_account_info",
                         return_value=identifiants), \
              mock.patch("google.auth.transport.requests.AuthorizedSession", return_value=session):
-            return gc.main(list(args))
+            return gc.main(["--source", "sheet", *args])
 
     def test_sheet_donne_les_memes_cartes_que_les_csv(self):
         # onglet nommé « Pays » avec une majuscule, nombres renvoyés en float
@@ -136,14 +136,14 @@ class TestSheet(unittest.TestCase):
         with mock.patch.dict(os.environ, env), mock.patch.dict(os.environ, {"GOOGLE_SERVICE_ACCOUNT_JSON": ""}), \
              mock.patch("google.auth.default", return_value=(identifiants, None)) as defaut, \
              mock.patch("google.auth.transport.requests.AuthorizedSession", return_value=session):
-            self.assertEqual(gc.main(["--verifier"]), 0)
+            self.assertEqual(gc.main(["--source", "sheet", "--verifier"]), 0)
         self.assertEqual(defaut.call_args.kwargs["scopes"],
                          ["https://www.googleapis.com/auth/spreadsheets.readonly"])
 
     def test_aucun_acces(self):
         with mock.patch.dict(os.environ, {"GOOGLE_SERVICE_ACCOUNT_JSON": "", "GOOGLE_APPLICATION_CREDENTIALS": ""}), \
              mock.patch("sys.stderr") as err:
-            self.assertEqual(gc.main(["--verifier"]), 1)
+            self.assertEqual(gc.main(["--source", "sheet", "--verifier"]), 1)
         self.assertIn("GCP_WORKLOAD_IDENTITY_PROVIDER", "".join(str(c.args[0]) for c in err.write.call_args_list))
 
     def test_onglet_manquant(self):
@@ -160,6 +160,65 @@ class TestSheet(unittest.TestCase):
         texte = "".join(str(c.args[0]) for c in err.write.call_args_list)
         self.assertIn("partagé en « Lecteur » avec cette adresse", texte)
         self.assertIn("cartes@projet.iam.gserviceaccount.com", texte)
+
+
+class ReponseWeb:
+    """Réponse HTTP minimale, comme requests.get."""
+
+    def __init__(self, code=200, contenu=b"", type_contenu="text/csv"):
+        self.status_code, self.content, self.headers = code, contenu, {"Content-Type": type_contenu}
+
+
+def faux_web(par_onglet):
+    """requests.get qui sert, pour chaque onglet, la réponse donnée (repérée par le gid du lien)."""
+    def get(url, timeout=None):
+        for onglet, reponse in par_onglet.items():
+            if url == gc.LIENS_PUBLIES[onglet]:
+                return reponse
+        raise AssertionError(url)
+    return get
+
+
+def csv_publie(onglet):
+    # Google publie en UTF-8 avec des fins de ligne Windows
+    return (RACINE / "config" / f"{onglet}.csv").read_text(encoding="utf-8").replace("\n", "\r\n").encode("utf-8")
+
+
+class TestPublie(unittest.TestCase):
+    def erreur(self, get):
+        with mock.patch("requests.get", side_effect=get), mock.patch("sys.stderr") as err:
+            self.assertEqual(gc.main(["--verifier"]), 1)
+        return "".join(str(c.args[0]) for c in err.write.call_args_list)
+
+    def test_publie_donne_les_memes_cartes_que_les_csv(self):
+        get = faux_web({o: ReponseWeb(contenu=csv_publie(o)) for o in gc.ONGLETS})
+        with tempfile.TemporaryDirectory() as d1, tempfile.TemporaryDirectory() as d2:
+            with mock.patch("requests.get", side_effect=get):
+                self.assertEqual(gc.main([d1, "--sans-png"]), 0)  # « publie » est la source par défaut
+            self.assertEqual(gc.main([d2, "--source", "csv", "--sans-png"]), 0)
+            for f in sorted(pathlib.Path(d2).glob("*.svg")):
+                self.assertEqual(f.read_bytes(), (pathlib.Path(d1) / f.name).read_bytes(), f.name)
+
+    def test_onglet_plus_publie(self):
+        # dépublié ou réservé à Bluesquare : Google renvoie une page de connexion HTML
+        texte = self.erreur(faux_web({"pays": ReponseWeb(200, b"<html>Connexion</html>", "text/html"),
+                                      "cartes": ReponseWeb(contenu=csv_publie("cartes"))}))
+        self.assertIn("L'onglet « pays » n'est plus lisible publiquement", texte)
+
+    def test_lien_introuvable(self):
+        texte = self.erreur(faux_web({"pays": ReponseWeb(404, b"", "text/html")}))
+        self.assertIn("réponse 404", texte)
+
+    def test_reseau_indisponible(self):
+        import requests
+        texte = self.erreur(requests.ConnectionError("hors ligne"))
+        self.assertIn("Impossible de lire l'onglet « pays » publié", texte)
+
+    def test_colonne_manquante_dans_le_sheet_publie(self):
+        pays = b"pays,code,region,projets\r\nBelgique,BEL,Europe,X\r\n"
+        texte = self.erreur(faux_web({"pays": ReponseWeb(contenu=pays),
+                                      "cartes": ReponseWeb(contenu=csv_publie("cartes"))}))
+        self.assertIn("equipe", texte)
 
 
 if __name__ == "__main__":

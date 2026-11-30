@@ -4,29 +4,36 @@
 - pays   : une ligne par pays ; colonnes de données (projets, equipe…) dont la valeur
            choisit la couleur définie dans « cartes » (ex. bureau=#001CA3), vide = non coloré
 
-Les deux tableaux sont lus dans le Google Sheet (onglets « pays » et « cartes ») ou,
-pour les tests hors ligne, dans config/pays.csv et config/cartes.csv.
+Trois sources possibles pour les deux tableaux (onglets « pays » et « cartes ») :
+- publie (par défaut, choix retenu) : les deux onglets du Google Sheet « publiés sur le web »
+  au format CSV (Fichier → Partager → Publier sur le web). Aucun compte Google n'est
+  nécessaire. Liens : variables CARTES_CSV_PAYS et CARTES_CSV_CARTES, sinon ceux ci-dessous ;
+- csv : config/pays.csv et config/cartes.csv, pour les tests hors ligne ;
+- sheet : API Google Sheets avec un compte de service (non utilisé, conservé au cas où) :
+  sans clé via google-github-actions/auth (GOOGLE_APPLICATION_CREDENTIALS, voir
+  docs/acces-google.md) ou avec une clé JSON dans GOOGLE_SERVICE_ACCOUNT_JSON.
 
 Usage :
-    python generer_cartes.py [dossier_sortie] [--source sheet|csv] [--verifier] [--sans-png]
-
-Lecture du Google Sheet avec un compte de service Google, de deux façons :
-- sans clé (choix retenu) : dans GitHub Actions, l'action google-github-actions/auth
-  (fédération d'identité) prépare des identifiants temporaires et définit
-  GOOGLE_APPLICATION_CREDENTIALS ; voir docs/acces-google.md ;
-- avec une clé JSON : contenu du fichier dans GOOGLE_SERVICE_ACCOUNT_JSON.
-Le Sheet doit être partagé en lecteur avec l'adresse e-mail du compte de service.
+    python generer_cartes.py [dossier_sortie] [--source publie|csv|sheet] [--verifier] [--sans-png]
 
 Si les données contiennent une erreur (onglet ou colonne manquant, code pays
 inconnu, valeur sans couleur…), aucune carte n'est générée et le script
 s'arrête avec un message qui dit quoi corriger.
 """
-import argparse, csv, json, math, os, sys, pathlib
+import argparse, csv, io, json, math, os, sys, pathlib
 
 RACINE = pathlib.Path(__file__).resolve().parent.parent
 GEOJSON = RACINE / "data" / "ne_50m_admin_0_countries.geojson"
 CONFIG = RACINE / "config"
 SHEET_ID = os.environ.get("CARTES_SHEET_ID", "13kvDS7KkNTK3dwobGDuGsjX5GujeCKgxbyrl4vsE4yA")
+
+# liens « Publier sur le web » du Sheet (format CSV, un lien par onglet) : publics, non secrets
+_PUBLIE = ("https://docs.google.com/spreadsheets/d/e/2PACX-1vQUWFURbeXRfu1KMRkWBqh9JnlDuvOezf4W_8WpPViSS0gkfOILR1tEuDg1UwLREeQzejF08-7hmahr"
+           "/pub?single=true&output=csv&gid=")
+LIENS_PUBLIES = {
+    "pays": os.environ.get("CARTES_CSV_PAYS") or _PUBLIE + "335175858",
+    "cartes": os.environ.get("CARTES_CSV_CARTES") or _PUBLIE + "284638868",
+}
 
 ONGLETS = ("pays", "cartes")
 COLONNES = {  # colonnes obligatoires de chaque onglet
@@ -85,6 +92,28 @@ def lire_csv():
             raise ErreurDonnees([f"Fichier {chemin_csv.relative_to(RACINE)} introuvable."])
         with open(chemin_csv, encoding="utf-8", newline="") as f:
             lignes = list(csv.reader(f))
+        tables[onglet] = _tableau(lignes[0] if lignes else [], lignes[1:])
+    return tables
+
+
+def lire_publie():
+    import requests
+
+    tables = {}
+    for onglet in ONGLETS:
+        lien = LIENS_PUBLIES[onglet]
+        try:
+            rep = requests.get(lien, timeout=60)
+        except requests.RequestException as e:
+            raise ErreurDonnees([f"Impossible de lire l'onglet « {onglet} » publié ({e}). Réessayez plus tard."])
+        type_contenu = rep.headers.get("Content-Type", "")
+        if rep.status_code != 200 or "html" in type_contenu:
+            # dépublié, ou réservé aux comptes Bluesquare : Google renvoie une erreur ou une page de connexion
+            raise ErreurDonnees([
+                f"L'onglet « {onglet} » n'est plus lisible publiquement (réponse {rep.status_code}). "
+                "Dans le Google Sheet : Fichier → Partager → Publier sur le web, vérifiez que « pays » et "
+                "« cartes » sont publiés, sans restriction aux comptes Bluesquare."])
+        lignes = list(csv.reader(io.StringIO(rep.content.decode("utf-8-sig"), newline="")))
         tables[onglet] = _tableau(lignes[0] if lignes else [], lignes[1:])
     return tables
 
@@ -348,8 +377,9 @@ def signaler(messages):
 def main(argv=None):
     ap = argparse.ArgumentParser(description="Génère les cartes pays Bluesquare (SVG + PNG).")
     ap.add_argument("sortie", nargs="?", default=str(RACINE / "sortie"), help="dossier de sortie")
-    ap.add_argument("--source", choices=["sheet", "csv"], default="sheet",
-                    help="sheet = Google Sheet (par défaut) ; csv = config/*.csv, pour tester hors ligne")
+    ap.add_argument("--source", choices=["publie", "csv", "sheet"], default="publie",
+                    help="publie = Google Sheet publié sur le web (par défaut) ; csv = config/*.csv, "
+                         "pour tester hors ligne ; sheet = API Google avec un compte de service")
     ap.add_argument("--verifier", action="store_true", help="vérifie les données sans générer de fichier")
     ap.add_argument("--sans-png", action="store_true", help="génère seulement les SVG (sans navigateur)")
     args = ap.parse_args(argv)
@@ -359,7 +389,7 @@ def main(argv=None):
     codes_connus = {f["properties"]["ADM0_A3"] for f in monde}
 
     try:
-        tables = lire_sheet() if args.source == "sheet" else lire_csv()
+        tables = {"publie": lire_publie, "csv": lire_csv, "sheet": lire_sheet}[args.source]()
         pays, cartes = valider(tables, codes_connus)
     except ErreurDonnees as e:
         signaler(e.messages)
