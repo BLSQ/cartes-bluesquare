@@ -18,7 +18,7 @@ Bluesquare affiche des cartes « pays où nous travaillons » à 4 endroits. Jus
 
 ```
 config/pays.csv        instantané de l'onglet « pays »   (46 pays)
-config/cartes.csv      instantané de l'onglet « cartes » (4 cartes)
+config/cartes.csv      instantané de l'onglet « cartes » (5 cartes depuis le 15/12/2026)
 data/ne_50m_admin_0_countries.geojson   frontières Natural Earth 1:50m (domaine public)
 scripts/generer_cartes.py               génère SVG + PNG transparents (PNG via Playwright/Chromium)
 docs/references/       cartes actuelles à reproduire + aperçu du prototype
@@ -124,6 +124,7 @@ Bluesquare a **Canva Pro**. Le remplacement automatique d'une image dans un desi
 - **Auteur des commits** : compte GitHub `lrenault-blsqr`, avec son adresse masquée (jamais l'adresse professionnelle, le dépôt est public). ID numérique : 360715966, donc `git config user.email "360715966+lrenault-blsqr@users.noreply.github.com"` (et `user.name lrenault-blsqr`) avant tout commit.
 - **Dépôt** : https://github.com/BLSQ/cartes-bluesquare (public, premier push le 30/11/2026 par la référente, depuis son Mac). Le contenu a été nettoyé avant publication : pas de nom ni d'e-mail personnel, diapo « présence » recadrée sur la carte. Les sessions Claude n'ont pas pu pousser (compte GitHub non relié) : on lui prépare un fichier `.bundle` et elle pousse depuis le Terminal avec un jeton classique (portées `repo` + `workflow`, 7 jours, supprimé après usage ; l'organisation BLSQ refuse les jetons « fine-grained »).
 - **Bordures de la carte du site** (15/12/2026, à la demande de la référente) : colonne facultative `couleur_bordure_coloree` dans l'onglet `cartes` (vide = `couleur_bordure`). `#FFFFFF` pour `2_site_web`, comme la carte Figma d'origine ; les 3 autres cartes sont inchangées.
+- **5e carte `5_slides_presence_clair`** (15/12/2026, demande de la référente) : comme `3_slides_presence`, pour les diapos sur fond clair, avec des terres `#CCCCCC` (relevé sur sa carte Figma). Le workflow publie `cartes.txt` (liste des cartes) : le script Google et la page d'accueil de GitHub Pages la lisent, donc une carte ajoutée dans l'onglet `cartes` est prise en compte sans toucher au code.
 - **Identifiants Google** (publics dans ce dépôt, sans risque : l'accès reste contrôlé par Google) : dossier Drive « Cartes » `196WkVcJCHV9YHmvZmLMomfcGy6c6gWaB` ; modèle Slides « cartes » `1zHDCkarj0r5PKqWgzj-UA0tCKt3NP3W4pDL6JhsQ_jc`. La référente a d'autres modèles : `MODELES_SLIDES_IDS` est une liste. Le connecteur Google Drive des sessions Claude n'a pas le droit de lire ces fichiers (« Insufficient Permission ») ; le connecteur Google Sheets peut lire et écrire le Sheet.
 - **WordPress** : un connecteur Claude existe (site www.bluesquarehub.com, compte administrateur de la référente), mais il ne gère que les articles et les médias, pas les **pages** : le remplacement de la carte du site (accueil, page « Company ») se fait à la main dans l'éditeur. Le site n'est pas joignable depuis les sessions Claude (réseau).
 - **Workflow « Cartes »** : mis en pause (*Disable workflow*) le 30/11/2026, en attendant la fin de l'installation. Réactivé le 30/11/2026 ; premier lancement réussi, cartes publiées sur GitHub Pages.

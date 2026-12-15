@@ -1,4 +1,4 @@
-# Régénère les 4 cartes à partir du Google Sheet (onglets publiés sur le web, sans compte Google)
+# Régénère les cartes à partir du Google Sheet (onglets publiés sur le web, sans compte Google)
 # et les publie sur GitHub Pages si elles ont changé :
 #   https://blsq.github.io/cartes-bluesquare/<carte>.svg|png  (adresses fixes)
 # Le site web affiche 2_site_web.svg ; le script Google (apps-script/) récupère les PNG pour Drive et Slides.
@@ -52,7 +52,7 @@ jobs:
         env:
           FORCER: ${{ inputs.forcer }}
         run: |
-          # empreinte des 4 SVG (les PNG en sont tirés) ; identique = rien à republier
+          # empreinte des SVG (les PNG en sont tirés) ; identique = rien à republier
           nouvelle=$(cd sortie && sha256sum *.svg | sha256sum | cut -d' ' -f1)
           ancienne=$(cat etat/empreinte.txt 2>/dev/null || echo aucune)
           echo "empreinte=$nouvelle" >> "$GITHUB_OUTPUT"
@@ -81,6 +81,7 @@ jobs:
           mkdir -p site
           cp sortie/*.svg sortie/*.png site/
           cp pages/index.html site/
+          (cd sortie && ls *.svg | sed 's/\.svg$//') > site/cartes.txt # liste des cartes, lue par le script Google et la page d'accueil
           echo "$EMPREINTE" > site/empreinte.txt # lue par le script Google pour savoir s'il y a du nouveau
 
       - name: Envoyer le site à GitHub Pages

@@ -35,6 +35,7 @@ Les valeurs sont comparées sans tenir compte de la casse. Une cellule vide sign
 | `2_site_web` | Site WordPress (**SVG**) | `projets` | Monde ; terres `#F9F9F9`, bordures `#4361EE` 0,25 px (blanches entre pays colorés), projets `#4361EE` |
 | `3_slides_presence` | Template Slides, diapo présence (collègues et bureaux) | `equipe` | Europe + Afrique ; terres `#F1F1F1`, bordures blanches, bureau `#001CA2`, présence `#4361EE` |
 | `4_canva` | Flyers Canva (exportés en PDF dans le Drive) | `equipe+projets` | Europe + Afrique ; bureau et présence `#182041`, projets `#4361EE` |
+| `5_slides_presence_clair` | Template Slides, diapos présence sur **fond clair** | `equipe` | Comme `3_slides_presence`, mais terres `#CCCCCC` (relevé sur la carte Figma envoyée par la référente le 15/12/2026) |
 
 Décision de l'équipe communication : la carte du site affiche **exactement les mêmes pays** que la carte projets des slides. L'ancienne carte du site (`docs/references/ref_2_site_web.svg`) colorait aussi les États-Unis, la Finlande et les pays de présence : c'est abandonné.
 

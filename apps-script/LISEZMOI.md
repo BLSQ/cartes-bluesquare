@@ -11,11 +11,13 @@ Il tourne avec le compte de la personne qui l'installe. Aucun compte de service,
 
 ## Installation (une seule fois, ≈ 15 minutes)
 
-**Avant** : le workflow GitHub « Cartes » doit avoir publié les cartes au moins une fois. Ouvrez https://blsq.github.io/cartes-bluesquare/ : les 4 cartes doivent s'afficher.
+**Avant** : le workflow GitHub « Cartes » doit avoir publié les cartes au moins une fois. Ouvrez https://blsq.github.io/cartes-bluesquare/ : les cartes doivent s'afficher.
 
 1. **Repérer les cartes dans le modèle Slides.** Ouvrez le modèle (https://docs.google.com/presentation/d/1zHDCkarj0r5PKqWgzj-UA0tCKt3NP3W4pDL6JhsQ_jc/edit). Pour chaque carte : clic droit sur l'image → **Texte alternatif**. Dans la description, tapez le repère correspondant, puis **OK** :
    - diapo « Footprint of 250+ projects » : `carte:1_slides_projets`
    - diapo présence (collègues et bureaux) : `carte:3_slides_presence`
+   - diapo présence sur fond clair (terres gris foncé) : `carte:5_slides_presence_clair`
+   - et, si le modèle les contient : `carte:2_site_web` (carte du site) ou `carte:4_canva` (carte du flyer)
 
    Vous pouvez écrire une vraie description avant le repère, par exemple « Carte des pays où Bluesquare travaille. carte:1_slides_projets ».
 2. **Créer le script.** Allez sur https://script.google.com → **Nouveau projet**. Renommez-le « Cartes Bluesquare ».

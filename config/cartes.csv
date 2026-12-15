@@ -3,3 +3,4 @@ carte,usage,donnees,cadrage,fond,couleur_terre,couleur_bordure,epaisseur_bordure
 2_site_web,Site WordPress,projets,monde,transparent,#F9F9F9,#4361EE,0.25,x=#4361EE,1023,#FFFFFF
 3_slides_presence,Slides présence Bluesquare (collègues et bureaux),equipe,europe_afrique,transparent,#F1F1F1,#FFFFFF,1.5,bureau=#001CA2;présence=#4361EE,800,
 4_canva,Flyers Canva (PDF dans le Drive),equipe+projets,europe_afrique,transparent,#F1F1F1,#FFFFFF,1.5,bureau=#182041;présence=#182041;x=#4361EE,800,
+5_slides_presence_clair,Slides présence sur fond clair (terres plus foncées),equipe,europe_afrique,transparent,#CCCCCC,#FFFFFF,1.5,bureau=#001CA2;présence=#4361EE,800,

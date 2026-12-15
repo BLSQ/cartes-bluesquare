@@ -31,7 +31,7 @@ class TestValidation(unittest.TestCase):
     def test_csv_valide(self):
         pays, cartes = gc.valider(copy.deepcopy(self.tables), CODES)
         self.assertEqual(len(pays), 46)
-        self.assertEqual(len(cartes), 4)
+        self.assertEqual(len(cartes), 5)
 
     def test_code_inconnu(self):
         self.tables["pays"]["lignes"][0]["code"] = "XXX"

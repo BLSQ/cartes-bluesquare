@@ -1,6 +1,6 @@
 # Cartes pays Bluesquare
 
-Ce dépôt fabrique automatiquement les 4 cartes « pays où nous travaillons » de Bluesquare à partir d'**un seul Google Sheet**. Vous modifiez le Sheet, les cartes se mettent à jour partout.
+Ce dépôt fabrique automatiquement les cartes « pays où nous travaillons » de Bluesquare à partir d'**un seul Google Sheet**. Vous modifiez le Sheet, les cartes se mettent à jour partout.
 
 > 🚧 **Mise en place en cours.** Certaines étapes ci-dessous (site web, Drive, Slides) sont en cours d'installation. Ce document sera complété au fur et à mesure.
 
@@ -31,7 +31,7 @@ https://docs.google.com/spreadsheets/d/13kvDS7KkNTK3dwobGDuGsjX5GujeCKgxbyrl4vsE
 
 > ℹ️ **Le code pays** suit la liste « Natural Earth » (ADM0_A3). C'est presque toujours le code ISO habituel (`SEN` pour le Sénégal, `COD` pour la RDC…), avec quelques exceptions, par exemple `SDS` pour le Soudan du Sud. Si un code est faux, la mise à jour s'arrête et un message vous dit lequel corriger.
 
-### Onglet `cartes` : réglages des 4 cartes
+### Onglet `cartes` : réglages des cartes
 
 Couleurs, cadrage, taille… **N'y touchez pas** sans en parler à la personne qui maintient ce dépôt : c'est le style validé des cartes.
 
@@ -61,8 +61,9 @@ Couleurs, cadrage, taille… **N'y touchez pas** sans en parler à la personne q
 | `2_site_web` | Site web Bluesquare, depuis l'adresse fixe https://blsq.github.io/cartes-bluesquare/2_site_web.svg | Automatique (≈ 10 min de délai) |
 | `3_slides_presence` | Template Google Slides, diapo présence (collègues et bureaux) | Automatique (le matin) |
 | `4_canva` | Flyers Canva | **Manuelle**, voir § 4 |
+| `5_slides_presence_clair` | Template Google Slides, diapos présence sur fond clair (terres plus foncées) | Automatique (le matin) |
 
-Les 4 cartes (PNG transparents) sont aussi déposées dans le dossier Google Drive **« Cartes »**. Les fichiers sont remplacés sur place : leurs liens ne changent jamais.
+Les cartes (PNG transparents) sont aussi déposées dans le dossier Google Drive **« Cartes »**. Les fichiers sont remplacés sur place : leurs liens ne changent jamais.
 
 Toutes les cartes (PNG et SVG) sont visibles sur https://blsq.github.io/cartes-bluesquare/ : ces adresses ne changent jamais.
 

@@ -4,7 +4,8 @@
  * Chaque matin, ce script :
  *   1. lit l'empreinte des cartes publiées par GitHub (empreinte.txt) ; si elle n'a pas changé
  *      depuis la dernière fois, il s'arrête : rien à faire ;
- *   2. télécharge les 4 cartes PNG depuis leurs adresses fixes (GitHub Pages) ;
+ *   2. télécharge les cartes PNG depuis leurs adresses fixes (GitHub Pages) ; la liste des cartes
+ *      (cartes.txt) suit l'onglet « cartes » du Sheet : une carte ajoutée y est prise en compte ;
  *   3. remplace le contenu des fichiers du dossier Drive « Cartes » en gardant leur identifiant
  *      (les liens existants restent valides). Un fichier absent est créé la première fois ;
  *   4. remplace, dans chaque modèle Google Slides de la liste, chaque image dont le texte
@@ -25,7 +26,6 @@ const CONFIG = {
   MODELES_SLIDES_IDS: [
     '1zHDCkarj0r5PKqWgzj-UA0tCKt3NP3W4pDL6JhsQ_jc', // modèle « cartes »
   ],
-  CARTES: ['1_slides_projets', '2_site_web', '3_slides_presence', '4_canva'],
 };
 
 /** Mise à jour normale (lancée chaque matin par le déclencheur). */
@@ -60,8 +60,9 @@ function miseAJour_(forcer) {
     return;
   }
 
+  const noms = telecharger_('cartes.txt').getDataAsString().split('\n').map((n) => n.trim()).filter(Boolean);
   const images = {};
-  CONFIG.CARTES.forEach((nom) => {
+  noms.forEach((nom) => {
     images[nom] = telecharger_(nom + '.png').setName(nom + '.png');
   });
 
