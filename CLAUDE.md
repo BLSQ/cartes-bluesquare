@@ -110,8 +110,8 @@ Bluesquare a **Canva Pro**. Le remplacement automatique d'une image dans un desi
 
 ## 7. Points encore ouverts (à confirmer avec la référente, ne pas trancher seul)
 
-1. **Mali et Guinée** : notés « présence » dans la colonne `equipe`, mais affichés comme simples « projets » sur l'ancienne carte Canva. Lequel est juste ?
-2. **Burundi** : noté « bureau ». C'est une lecture de l'ancienne carte, à confirmer.
+1. ~~Mali et Guinée~~ : réglé le 15/12/2026, « présence » (la référente renvoie aux dernières cartes Figma : `ref_3_slides_presence.png` les montre en présence ; seule l'ancienne carte Canva différait).
+2. ~~Burundi~~ : réglé le 15/12/2026, « bureau » (même source).
 3. ~~Hébergement de l'URL fixe du site~~ : réglé, GitHub Pages (voir § 8).
 4. ~~Qui crée le compte de service Google et le dépôt GitHub~~ : réglé, plus de compte de service (voir § 8) ; dépôt créé.
 
@@ -123,4 +123,7 @@ Bluesquare a **Canva Pro**. Le remplacement automatique d'une image dans un desi
   - **Drive et Slides (tâches 4 et 5)** : un seul Apps Script, `apps-script/Cartes.gs`, qui tourne **avec le compte de la référente** (déclencheur quotidien 6 h Europe/Paris). Il télécharge les PNG depuis GitHub Pages, met à jour les fichiers du dossier « Cartes » avec `Drive.Files.update` (même ID ; il les crée s'ils manquent) et remplace les images `carte:<nom>` du modèle Slides. Mode d'emploi : `apps-script/LISEZMOI.md`. Si son compte disparaît, les cartes en place restent ; seules les mises à jour s'arrêtent. Recommandé : Sheet et dossier « Cartes » dans un Drive partagé.
 - **Auteur des commits** : compte GitHub `lrenault-blsqr`, avec son adresse masquée (jamais l'adresse professionnelle, le dépôt est public). ID numérique : 360715966, donc `git config user.email "360715966+lrenault-blsqr@users.noreply.github.com"` (et `user.name lrenault-blsqr`) avant tout commit.
 - **Dépôt** : https://github.com/BLSQ/cartes-bluesquare (public, premier push le 30/11/2026 par la référente, depuis son Mac). Le contenu a été nettoyé avant publication : pas de nom ni d'e-mail personnel, diapo « présence » recadrée sur la carte. Les sessions Claude n'ont pas pu pousser (compte GitHub non relié) : on lui prépare un fichier `.bundle` et elle pousse depuis le Terminal avec un jeton classique (portées `repo` + `workflow`, 7 jours, supprimé après usage ; l'organisation BLSQ refuse les jetons « fine-grained »).
-- **Workflow « Cartes »** : mis en pause (*Disable workflow*) le 30/11/2026, en attendant la fin de l'installation. À réactiver (*Enable workflow*) avant la recette.
+- **Bordures de la carte du site** (15/12/2026, à la demande de la référente) : colonne facultative `couleur_bordure_coloree` dans l'onglet `cartes` (vide = `couleur_bordure`). `#FFFFFF` pour `2_site_web`, comme la carte Figma d'origine ; les 3 autres cartes sont inchangées.
+- **Identifiants Google** (publics dans ce dépôt, sans risque : l'accès reste contrôlé par Google) : dossier Drive « Cartes » `196WkVcJCHV9YHmvZmLMomfcGy6c6gWaB` ; modèle Slides « cartes » `1zHDCkarj0r5PKqWgzj-UA0tCKt3NP3W4pDL6JhsQ_jc`. La référente a d'autres modèles : `MODELES_SLIDES_IDS` est une liste. Le connecteur Google Drive des sessions Claude n'a pas le droit de lire ces fichiers (« Insufficient Permission ») ; le connecteur Google Sheets peut lire et écrire le Sheet.
+- **WordPress** : un connecteur Claude existe (site www.bluesquarehub.com, compte administrateur de la référente), mais il ne gère que les articles et les médias, pas les **pages** : le remplacement de la carte du site (accueil, page « Company ») se fait à la main dans l'éditeur. Le site n'est pas joignable depuis les sessions Claude (réseau).
+- **Workflow « Cartes »** : mis en pause (*Disable workflow*) le 30/11/2026, en attendant la fin de l'installation. Réactivé le 30/11/2026 ; premier lancement réussi, cartes publiées sur GitHub Pages.

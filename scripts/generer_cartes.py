@@ -332,10 +332,13 @@ def dessiner(c, pays, monde):
     corps = []
     for f in monde:
         code = f["properties"]["ADM0_A3"]
-        remplissage = couleurs.get(statut.get(code, ""), c["couleur_terre"])
+        colore = statut.get(code, "") in couleurs
+        remplissage = couleurs[statut[code]] if colore else c["couleur_terre"]
+        # colonne facultative : bordure distincte pour les pays colorés (ex. blanche sur la carte du site)
+        bordure = (c.get("couleur_bordure_coloree") if colore else "") or c["couleur_bordure"]
         corps.append(
             f'<path d="{chemin(f["geometry"], proj, lon0 + 1 if c["cadrage"] == "monde" else None)}" fill="{remplissage}" '
-            f'stroke="{c["couleur_bordure"]}" stroke-width="{trait:.2f}" '
+            f'stroke="{bordure}" stroke-width="{trait:.2f}" '
             f'stroke-linejoin="round"><title>{f["properties"]["NAME_FR"]}</title></path>'
         )
     if c.get("marqueur_lettre"):  # non utilisé actuellement : les cartes n'ont pas de marqueur

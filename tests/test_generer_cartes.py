@@ -162,6 +162,25 @@ class TestSheet(unittest.TestCase):
         self.assertIn("cartes@projet.iam.gserviceaccount.com", texte)
 
 
+class TestBordures(unittest.TestCase):
+    def carte(self, nom):
+        return next(c for c in gc.valider(gc.lire_csv(), CODES)[1] if c["carte"] == nom), gc.valider(gc.lire_csv(), CODES)[0]
+
+    def test_bordure_blanche_des_pays_colores_sur_la_carte_du_site(self):
+        c, pays = self.carte("2_site_web")
+        svg = gc.dessiner(c, pays, MONDE)[0]
+        self.assertIn('fill="#4361EE" stroke="#FFFFFF"', svg)  # pays avec projets
+        self.assertIn('fill="#F9F9F9" stroke="#4361EE"', svg)  # autres pays
+        self.assertNotIn('fill="#4361EE" stroke="#4361EE"', svg)
+
+    def test_colonne_facultative(self):
+        c, pays = self.carte("3_slides_presence")
+        c = {k: v for k, v in c.items() if k != "couleur_bordure_coloree"}  # Sheet sans la colonne
+        svg = gc.dessiner(c, pays, MONDE)[0]
+        self.assertNotIn('stroke="#4361EE"', svg)
+        self.assertIn('fill="#001CA2" stroke="#FFFFFF"', svg)
+
+
 class ReponseWeb:
     """Réponse HTTP minimale, comme requests.get."""
 

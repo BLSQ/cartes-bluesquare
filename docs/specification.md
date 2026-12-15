@@ -23,6 +23,7 @@ Les valeurs sont comparées sans tenir compte de la casse. Une cellule vide sign
 | `fond` | `transparent` ou une couleur |
 | `couleur_terre` | Pays non colorés |
 | `couleur_bordure`, `epaisseur_bordure` | Frontières |
+| `couleur_bordure_coloree` | Facultatif : frontières des pays colorés (vide = `couleur_bordure`). Blanc sur la carte du site, comme la carte Figma d'origine |
 | `couleurs` | Correspondance valeur → couleur, ex. `bureau=#001CA2;présence=#4361EE`. `*=#…` = toute valeur non vide |
 | `largeur_px` | Largeur du SVG ; le PNG est rendu en ×2 |
 
@@ -31,7 +32,7 @@ Les valeurs sont comparées sans tenir compte de la casse. Une cellule vide sign
 | Carte | Destination | Données | Rendu |
 |---|---|---|---|
 | `1_slides_projets` | Template Slides, diapo « Footprint of 250+ projects » | `projets` | Monde ; terres `#303755`, bordures `#182041`, projets `#4361EE` |
-| `2_site_web` | Site WordPress (**SVG**) | `projets` | Monde ; terres `#F9F9F9`, bordures `#4361EE` 0,25 px, projets `#4361EE` |
+| `2_site_web` | Site WordPress (**SVG**) | `projets` | Monde ; terres `#F9F9F9`, bordures `#4361EE` 0,25 px (blanches entre pays colorés), projets `#4361EE` |
 | `3_slides_presence` | Template Slides, diapo présence (collègues et bureaux) | `equipe` | Europe + Afrique ; terres `#F1F1F1`, bordures blanches, bureau `#001CA2`, présence `#4361EE` |
 | `4_canva` | Flyers Canva (exportés en PDF dans le Drive) | `equipe+projets` | Europe + Afrique ; bureau et présence `#182041`, projets `#4361EE` |
 

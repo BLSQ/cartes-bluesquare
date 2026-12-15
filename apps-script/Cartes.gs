@@ -7,8 +7,9 @@
  *   2. télécharge les 4 cartes PNG depuis leurs adresses fixes (GitHub Pages) ;
  *   3. remplace le contenu des fichiers du dossier Drive « Cartes » en gardant leur identifiant
  *      (les liens existants restent valides). Un fichier absent est créé la première fois ;
- *   4. remplace, dans le modèle Google Slides, chaque image dont le texte alternatif contient
- *      « carte:<nom> » (ex. carte:1_slides_projets), en gardant sa position et sa taille.
+ *   4. remplace, dans chaque modèle Google Slides de la liste, chaque image dont le texte
+ *      alternatif contient « carte:<nom> » (ex. carte:1_slides_projets), en gardant sa position
+ *      et sa taille.
  *
  * Il fonctionne avec le compte de la personne qui l'a installé : aucun compte de service,
  * aucune clé. Mode d'emploi : apps-script/LISEZMOI.md
@@ -18,9 +19,12 @@ const CONFIG = {
   // Adresse fixe des cartes publiées par le workflow GitHub « Cartes »
   URL_CARTES: 'https://blsq.github.io/cartes-bluesquare/',
   // Identifiant du dossier Drive « Cartes » (dans son adresse, après /folders/)
-  DOSSIER_CARTES_ID: 'A_REMPLIR',
-  // Identifiant du modèle Google Slides (dans son adresse, entre /d/ et /edit)
-  MODELE_SLIDES_ID: 'A_REMPLIR',
+  DOSSIER_CARTES_ID: '196WkVcJCHV9YHmvZmLMomfcGy6c6gWaB',
+  // Identifiants des modèles Google Slides à mettre à jour (dans leur adresse, entre /d/ et /edit).
+  // Pour en ajouter un : ajoutez son identifiant entre apostrophes, séparé par une virgule.
+  MODELES_SLIDES_IDS: [
+    '1zHDCkarj0r5PKqWgzj-UA0tCKt3NP3W4pDL6JhsQ_jc', // modèle « cartes »
+  ],
   CARTES: ['1_slides_projets', '2_site_web', '3_slides_presence', '4_canva'],
 };
 
@@ -62,16 +66,15 @@ function miseAJour_(forcer) {
   });
 
   mettreAJourDrive_(images);
-  mettreAJourSlides_(images);
+  CONFIG.MODELES_SLIDES_IDS.forEach((id) => mettreAJourSlides_(id, images));
   // enregistrée seulement si tout a réussi : sinon on réessaie le lendemain
   proprietes.setProperty('empreinte', empreinte);
   console.log('Mise à jour terminée.');
 }
 
 function verifierConfig_() {
-  const manquants = ['DOSSIER_CARTES_ID', 'MODELE_SLIDES_ID'].filter((c) => !CONFIG[c] || CONFIG[c] === 'A_REMPLIR');
-  if (manquants.length) {
-    throw new Error('Configuration incomplète : renseignez ' + manquants.join(' et ') + ' en haut du script.');
+  if (!CONFIG.DOSSIER_CARTES_ID || !CONFIG.MODELES_SLIDES_IDS.length) {
+    throw new Error('Configuration incomplète : renseignez DOSSIER_CARTES_ID et MODELES_SLIDES_IDS en haut du script.');
   }
 }
 
@@ -104,8 +107,8 @@ function mettreAJourDrive_(images) {
   });
 }
 
-function mettreAJourSlides_(images) {
-  const presentation = SlidesApp.openById(CONFIG.MODELE_SLIDES_ID);
+function mettreAJourSlides_(id, images) {
+  const presentation = SlidesApp.openById(id);
   const pages = [].concat(presentation.getSlides(), presentation.getLayouts(), presentation.getMasters());
   let remplacees = 0;
   pages.forEach((page) => {
@@ -127,9 +130,9 @@ function mettreAJourSlides_(images) {
     });
   });
   presentation.saveAndClose();
-  console.log('Slides : ' + remplacees + ' image(s) remplacée(s).');
+  console.log('Slides « ' + presentation.getName() + ' » : ' + remplacees + ' image(s) remplacée(s).');
   if (remplacees === 0) {
-    console.warn('Aucune image du modèle n\'a de texte alternatif « carte:<nom> » : rien n\'a été remplacé dans Slides.');
+    console.warn('Aucune image du modèle « ' + presentation.getName() + ' » n\'a de texte alternatif « carte:<nom> » : rien n\'y a été remplacé.');
   }
 }
 
