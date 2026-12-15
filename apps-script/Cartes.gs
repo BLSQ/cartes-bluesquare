@@ -12,6 +12,11 @@
  *      alternatif contient « carte:<nom> » (ex. carte:1_slides_projets), en gardant sa position
  *      et sa taille.
  *
+ * Il remplace aussi les PDF des flyers Canva dans le Drive (fonction mettreAJourPdf, toutes les heures) :
+ * la tâche programmée Claude exporte chaque flyer en PDF et écrit le lien de téléchargement dans
+ * l'onglet « pdf_canva » du Sheet ; ce script télécharge le PDF et remplace le contenu du fichier
+ * Drive indiqué, en gardant son identifiant (les liens partagés restent valides).
+ *
  * Il fonctionne avec le compte de la personne qui l'a installé : aucun compte de service,
  * aucune clé. Mode d'emploi : apps-script/LISEZMOI.md
  */
@@ -38,6 +43,9 @@ const CONFIG = {
     '1G6fSpuu1ryyjGlQdzy_su66UkGtP6fuJ7YNWJ3tLe9k',
     '1J5Hi5f-q7sUWmh_2ZdBXOJMctndik6zjt2Rs92amBiw',
   ],
+  // Google Sheet source (onglet « pdf_canva » : flyers Canva dont le PDF est tenu à jour dans le Drive)
+  SHEET_ID: '13kvDS7KkNTK3dwobGDuGsjX5GujeCKgxbyrl4vsE4yA',
+  ONGLET_PDF: 'pdf_canva',
 };
 
 /** Mise à jour normale (lancée chaque matin par le déclencheur). */
@@ -50,15 +58,62 @@ function forcerMiseAJour() {
   miseAJour_(true);
 }
 
-/** À lancer une seule fois : programme la mise à jour chaque jour vers 6 h (heure de Paris). */
+/**
+ * À lancer une fois (et à relancer après chaque nouvelle version du script, sans risque) :
+ * programme les cartes chaque jour vers 6 h (heure de Paris) et les PDF Canva toutes les heures.
+ */
 function installerDeclencheur() {
+  const fonctions = ['mettreAJourCartes', 'mettreAJourPdf'];
   ScriptApp.getProjectTriggers()
-    .filter((d) => d.getHandlerFunction() === 'mettreAJourCartes')
+    .filter((d) => fonctions.indexOf(d.getHandlerFunction()) !== -1)
     .forEach((d) => ScriptApp.deleteTrigger(d)); // jamais deux déclencheurs en double
   ScriptApp.newTrigger('mettreAJourCartes')
     .timeBased().everyDays(1).atHour(6).inTimezone('Europe/Paris')
     .create();
-  console.log('Déclencheur installé : mise à jour chaque jour vers 6 h (Europe/Paris).');
+  ScriptApp.newTrigger('mettreAJourPdf')
+    .timeBased().everyHours(1)
+    .create();
+  console.log('Déclencheurs installés : cartes chaque jour vers 6 h (Europe/Paris), PDF Canva toutes les heures.');
+}
+
+/**
+ * PDF des flyers Canva (lancé toutes les heures) : pour chaque ligne de l'onglet « pdf_canva »
+ * au statut « à télécharger », télécharge le PDF exporté par la tâche Claude et remplace le contenu
+ * du fichier Drive (même identifiant). Ne fait rien s'il n'y a rien à télécharger.
+ * Le lien d'export Canva n'est valable que quelques heures : d'où le passage toutes les heures.
+ */
+function mettreAJourPdf() {
+  const onglet = SpreadsheetApp.openById(CONFIG.SHEET_ID).getSheetByName(CONFIG.ONGLET_PDF);
+  if (!onglet) throw new Error('Onglet « ' + CONFIG.ONGLET_PDF + ' » introuvable dans le Sheet.');
+  const lignes = onglet.getDataRange().getValues();
+  const entetes = lignes[0].map((e) => String(e).trim());
+  const col = {};
+  ['nom', 'fichier_drive_id', 'lien_export', 'statut', 'mis_a_jour_le'].forEach((nom) => {
+    col[nom] = entetes.indexOf(nom);
+    if (col[nom] === -1) throw new Error('Colonne « ' + nom + ' » absente de l\'onglet « ' + CONFIG.ONGLET_PDF + ' ».');
+  });
+
+  const echecs = [];
+  for (let i = 1; i < lignes.length; i++) {
+    const ligne = lignes[i];
+    if (String(ligne[col.statut]).trim() !== 'à télécharger') continue;
+    const nom = ligne[col.nom];
+    let statut;
+    try {
+      remplacerPdf_(String(ligne[col.fichier_drive_id]).trim(), String(ligne[col.lien_export]).trim());
+      statut = 'à jour';
+      console.log('PDF « ' + nom + ' » remplacé dans le Drive.');
+    } catch (e) {
+      statut = 'erreur : ' + e.message;
+      console.error('PDF « ' + nom + ' » : ' + e.message);
+      echecs.push(nom);
+    }
+    onglet.getRange(i + 1, col.statut + 1).setValue(statut);
+    onglet.getRange(i + 1, col.mis_a_jour_le + 1).setValue(new Date());
+  }
+  if (echecs.length) {
+    throw new Error('PDF non remplacé(s) : ' + echecs.join(', ') + ' (détail dans la colonne « statut » de l\'onglet « ' + CONFIG.ONGLET_PDF + ' »).');
+  }
 }
 
 // ------------------------------------------------------------------ fonctionnement interne
@@ -159,6 +214,23 @@ function mettreAJourSlides_(id, images) {
   if (remplacees === 0) {
     console.warn('Aucune image du modèle « ' + presentation.getName() + ' » n\'a de texte alternatif « carte:<nom> » : rien n\'y a été remplacé.');
   }
+}
+
+function remplacerPdf_(fichierId, lien) {
+  if (!fichierId || !lien) throw new Error('identifiant du fichier Drive ou lien d\'export manquant');
+  // on vérifie que le fichier visé est bien un PDF : on n'écrase jamais autre chose
+  const fichier = Drive.Files.get(fichierId, { fields: 'name,mimeType', supportsAllDrives: true });
+  if (fichier.mimeType !== 'application/pdf') {
+    throw new Error('le fichier Drive « ' + fichier.name + ' » n\'est pas un PDF (' + fichier.mimeType + ')');
+  }
+  const reponse = UrlFetchApp.fetch(lien, { muteHttpExceptions: true });
+  if (reponse.getResponseCode() !== 200) {
+    throw new Error('téléchargement refusé (réponse ' + reponse.getResponseCode() + ') : lien expiré ? Relancer la tâche Canva');
+  }
+  const contenu = reponse.getBlob();
+  if (String.fromCharCode.apply(null, contenu.getBytes().slice(0, 5)) !== '%PDF-') throw new Error('le fichier téléchargé n\'est pas un PDF');
+  // même identifiant et même nom : seul le contenu change
+  Drive.Files.update({}, fichierId, contenu.setContentType('application/pdf'), { supportsAllDrives: true });
 }
 
 /** Images d'une liste d'éléments, y compris celles rangées dans des groupes. */

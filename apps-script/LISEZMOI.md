@@ -3,7 +3,8 @@
 `Cartes.gs` récupère chaque matin les cartes publiées par GitHub et :
 
 - remplace les PNG du dossier Drive **« Cartes »** en gardant leur identifiant (les liens ne changent pas) ;
-- remplace les cartes des **modèles Google Slides** de la liste, repérées par leur texte alternatif `carte:<nom>`.
+- remplace les cartes des **modèles Google Slides** de la liste, repérées par leur texte alternatif `carte:<nom>` ;
+- toutes les heures (fonction `mettreAJourPdf`), remplace les **PDF des flyers Canva** dans le Drive : la tâche Canva exporte les PDF et note leur lien dans l'onglet `pdf_canva` du Sheet (statut « à télécharger ») ; le script télécharge chaque PDF et remplace le fichier Drive en gardant son identifiant, puis met le statut à « à jour » (ou « erreur : … »).
 
 Il tourne avec le compte de la personne qui l'installe. Aucun compte de service, aucune clé.
 
@@ -25,7 +26,7 @@ Il tourne avec le compte de la personne qui l'installe. Aucun compte de service,
 4. **Activer le service Drive.** Dans la colonne de gauche : **Services** (+) → **Drive API** → **Ajouter**.
 5. **Enregistrer** (icône disquette). Les identifiants du dossier Drive « Cartes » et du modèle « cartes » sont déjà dans le code (`DOSSIER_CARTES_ID`, `MODELES_SLIDES_IDS`).
 6. **Premier lancement.** Choisissez la fonction `forcerMiseAJour` dans la liste en haut, puis **Exécuter**. Google demande d'autoriser le script : choisissez votre compte et acceptez. Le journal en bas doit indiquer « Mise à jour terminée ». Vérifiez le dossier Drive et le modèle Slides.
-7. **Programmer chaque matin.** Choisissez la fonction `installerDeclencheur`, puis **Exécuter**. Le script tournera ensuite chaque jour vers 6 h (heure de Paris), après le workflow GitHub de la nuit.
+7. **Programmer chaque matin.** Choisissez la fonction `installerDeclencheur`, puis **Exécuter**. Le script tournera ensuite chaque jour vers 6 h (heure de Paris), après le workflow GitHub de la nuit, et vérifiera toutes les heures s'il y a des PDF Canva à remplacer. Après chaque nouvelle version du code, relancez `installerDeclencheur` : il remplace les anciens déclencheurs sans créer de doublon. La première fois, Google demande une autorisation de plus (accès au Sheet) : acceptez.
 
 ## Ajouter un autre modèle Slides
 
@@ -34,6 +35,10 @@ Il tourne avec le compte de la personne qui l'installe. Aucun compte de service,
 3. Lancez `forcerMiseAJour` une fois pour le mettre à jour tout de suite.
 
 Vous devez avoir les droits d'édition sur ce modèle.
+
+## PDF des flyers Canva
+
+L'onglet `pdf_canva` du Sheet (non publié) liste les flyers dont le PDF est tenu à jour : `nom`, `design_id` (identifiant Canva, dans l'adresse après `/design/`), `fichier_drive_id` (identifiant du PDF dans le Drive, entre `/d/` et `/view`). Les autres colonnes sont remplies automatiquement. Pour ajouter un flyer : une ligne de plus (le design doit aussi être dans la liste de la tâche Canva, voir `docs/tache-canva.md`). Le fichier Drive doit déjà exister et être un PDF : le script ne remplace jamais un autre type de fichier.
 
 ## Au quotidien
 
