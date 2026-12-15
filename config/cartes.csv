@@ -1,6 +1,6 @@
-carte,usage,donnees,cadrage,fond,couleur_terre,couleur_bordure,epaisseur_bordure,couleurs,largeur_px,couleur_bordure_coloree,ombre
-1_slides_projets,Slides « Footprint of 250+ projects »,projets,monde,transparent,#303755,#182041,0.9,x=#4361EE,2338,,
-2_site_web,Site WordPress,projets,monde_site,transparent,#F9F9F9,#4361EE,0.25,x=#4361EE,1023,#FFFFFF,
-3_slides_presence,Slides présence Bluesquare (collègues et bureaux),equipe,europe_afrique,transparent,#F1F1F1,#FFFFFF,1.75,bureau=#001CA2;présence=#4361EE,556,,
-4_canva,Flyers Canva (PDF dans le Drive),equipe+projets,europe_afrique_canva,transparent,#F1F1F1,#FFFFFF,1.75,bureau=#182041;présence=#182041;x=#4361EE,735,,0 3 4 #0000004D
-5_slides_presence_clair,Slides présence sur fond clair (terres plus foncées),equipe,europe_afrique,transparent,#CCCCCC,#FFFFFF,1.75,bureau=#001CA2;présence=#4361EE,556,,
+carte,usage,donnees,cadrage,fond,couleur_terre,couleur_bordure,epaisseur_bordure,couleurs,largeur_px,couleur_bordure_coloree,ombre,contour
+1_slides_projets,Slides « Footprint of 250+ projects »,projets,monde,transparent,#303755,#182041,0.9,x=#4361EE,2338,,,
+2_site_web,Site WordPress,projets,monde_site,transparent,#F9F9F9,#4361EE,0.25,x=#4361EE,1023,#FFFFFF,,
+3_slides_presence,Slides présence Bluesquare (collègues et bureaux),equipe,europe_afrique,transparent,#F1F1F1,#FFFFFF,1.75,bureau=#001CA2;présence=#4361EE,556,,,
+4_canva,Flyers Canva (PDF dans le Drive),equipe+projets,europe_afrique_canva,transparent,#F1F1F1,#FFFFFF,1.75,bureau=#182041;présence=#182041;x=#4361EE,735,,0 3 4 #0000004D,#959292 3.3
+5_slides_presence_clair,Slides présence sur fond clair (terres plus foncées),equipe,europe_afrique,transparent,#CCCCCC,#FFFFFF,1.75,bureau=#001CA2;présence=#4361EE,556,,,

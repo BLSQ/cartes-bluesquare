@@ -228,6 +228,21 @@ class TestFondFigma(unittest.TestCase):
             gc.valider(tables, CODES)
         self.assertIn("ombre « 3px »", " ".join(ctx.exception.messages))
 
+    def test_contour_canva(self):
+        # trait gris autour des terres, sous les pays : seul le bord extérieur dépasse
+        pays, cartes = gc.valider(gc.lire_csv(), CODES)
+        svgs = {c["carte"]: gc.dessiner(c, pays, MONDE)[0] for c in cartes}
+        self.assertIn('<g fill="#959292" stroke="#959292" stroke-width="8.35"', svgs["4_canva"])
+        self.assertLess(svgs["4_canva"].index("#959292"), svgs["4_canva"].index("<title>"))
+        self.assertNotIn("#959292", svgs["3_slides_presence"])
+
+    def test_contour_mal_forme(self):
+        tables = gc.lire_csv()
+        tables["cartes"]["lignes"][3]["contour"] = "gris 3"
+        with self.assertRaises(gc.ErreurDonnees) as ctx:
+            gc.valider(tables, CODES)
+        self.assertIn("contour « gris 3 »", " ".join(ctx.exception.messages))
+
     def test_pays_absent_du_fond_figma(self):
         # un petit pays absent du fond Figma (Maurice) est pris dans Natural Earth 1:50m
         self.assertIn("MUS", CODES)

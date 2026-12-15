@@ -27,6 +27,7 @@ Les valeurs sont comparées sans tenir compte de la casse. Une cellule vide sign
 | `couleurs` | Correspondance valeur → couleur, ex. `bureau=#001CA2;présence=#4361EE`. `*=#…` = toute valeur non vide |
 | `largeur_px` | Largeur du SVG (la hauteur suit les proportions de la carte d'origine) ; le PNG est rendu en ×2 |
 | `ombre` | Facultatif : ombre portée comme l'effet *Drop shadow* de Figma, « x y flou #RRGGBBAA ». `0 3 4 #0000004D` sur la carte Canva |
+| `contour` | Facultatif : trait tout autour des terres, sous les pays (seul le bord extérieur dépasse), « #RRGGBB épaisseur ». `#959292 3.3` sur la carte Canva, comme les flyers d'origine |
 
 ## Les 4 cartes
 

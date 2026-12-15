@@ -20,7 +20,7 @@ Si les données contiennent une erreur (onglet ou colonne manquant, code pays
 inconnu, valeur sans couleur…), aucune carte n'est générée et le script
 s'arrête avec un message qui dit quoi corriger.
 """
-import argparse, csv, io, json, math, os, sys, pathlib
+import argparse, csv, io, json, math, os, re, sys, pathlib
 
 RACINE = pathlib.Path(__file__).resolve().parent.parent
 # Fond de carte : les formes exactes des cartes Figma d'origine (Natural Earth 1:110m, extraites de
@@ -293,6 +293,12 @@ def valider(tables, codes_connus):
             except ValueError:
                 erreurs.append(f"{ou} : ombre « {c['ombre']} » ne suit pas la forme « x y flou #RRGGBBAA » "
                                "(ex. 0 4 8 #00000040).")
+        if c.get("contour"):
+            try:
+                lire_contour(c["contour"])
+            except ValueError:
+                erreurs.append(f"{ou} : contour « {c['contour']} » ne suit pas la forme « #RRGGBB épaisseur » "
+                               "(ex. #959292 3.3).")
         for col in ("couleur_terre", "couleur_bordure", "fond"):
             if not c[col]:
                 erreurs.append(f"{ou} : la colonne « {col} » est vide.")
@@ -354,6 +360,16 @@ def lire_ombre(texte):
             f'flood-color="#{couleur[:6]}" flood-opacity="{opacite:.3f}"/></filter>')
 
 
+def lire_contour(texte):
+    """« #RRGGBB épaisseur » → (couleur, épaisseur) du trait tout autour des terres, ou None si vide."""
+    if not texte.strip():
+        return None
+    couleur, epaisseur = texte.split()
+    if not re.fullmatch(r"#[0-9A-Fa-f]{6}", couleur) or nombre(epaisseur) <= 0:
+        raise ValueError(texte)
+    return couleur, nombre(epaisseur)
+
+
 def marqueur(x, y, lettre, s):
     # goutte inversée dont la pointe est en (x, y)
     r = 14 * s
@@ -397,6 +413,7 @@ def dessiner(c, pays, monde):
     codes_sheet = {p["code"] for p in pays}
     elements = fond + [f for f in detaille if f["properties"]["ADM0_A3"] in codes_sheet]
     corps = []
+    terres = []  # mêmes formes, pour le contour extérieur facultatif
     for f in elements:
         props = f["properties"]
         if not garder(props):
@@ -408,6 +425,7 @@ def dessiner(c, pays, monde):
         # colonne facultative : bordure distincte pour les pays colorés (ex. carte du site)
         bordure = (c.get("couleur_bordure_coloree") if colore else "") or c["couleur_bordure"]
         d = chemin(f["geometry"], projection(cad.get("ajustements", {}).get(code)))
+        terres.append(f'<path d="{d}"/>')
         corps.append(
             f'<path d="{d}" '
             f'fill="{remplissage}" stroke="{bordure}"><title>{props.get("NAME_FR", code)}</title></path>'
@@ -418,11 +436,19 @@ def dessiner(c, pays, monde):
     ombre = lire_ombre(c.get("ombre") or "")
     filtre = ' filter="url(#ombre)"' if ombre else ""
     fond_svg = "" if c["fond"] == "transparent" else f'<rect width="100%" height="100%" fill="{c["fond"]}"/>'
+    # colonne facultative : trait autour des terres (sous les pays : seul le bord extérieur dépasse)
+    contour = lire_contour(c.get("contour") or "")
+    sous_couche = ""
+    if contour:
+        coul, ep = contour
+        sous_couche = (f'<g fill="{coul}" stroke="{coul}" stroke-width="{trait + 2 * ep:.2f}" '
+                       f'stroke-linejoin="round">{"".join(terres)}</g>')
     svg = (
         f'<svg xmlns="http://www.w3.org/2000/svg" width="{largeur}" height="{hauteur}" '
         f'viewBox="0 0 {largeur} {hauteur}">{ombre}{fond_svg}'
-        f'<g stroke-width="{trait:.2f}" stroke-linejoin="bevel" stroke-linecap="square" stroke-miterlimit="10"'
-        f'{filtre}>{"".join(corps)}</g></svg>'
+        f'<g{filtre}>{sous_couche}'
+        f'<g stroke-width="{trait:.2f}" stroke-linejoin="bevel" stroke-linecap="square" stroke-miterlimit="10">'
+        f'{"".join(corps)}</g></g></svg>'
     )
     return svg, largeur, hauteur
 
