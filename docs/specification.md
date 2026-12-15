@@ -42,9 +42,9 @@ Décision de l'équipe communication : la carte du site affiche **exactement les
 Les légendes (« Bluesquare presence / office ») restent dans les mises en page (Slides, Canva), pas dans les images.
 
 ## Projection et cadrages
-- Projection de Miller (cylindrique), Antarctique exclu.
-- `monde` : lon −170 → 190 (l'extrême est de la Russie et les Fidji sont recollés à droite), lat −57 → 83.
-- `europe_afrique` : lon −20 → 56, lat −36 → 71 (calé sur `ref_3_slides_presence.png`).
+- Antarctique exclu partout. La Crimée est dessinée avec l'Ukraine (comme sur les cartes Figma).
+- `monde` : projection de Miller (cylindrique), lon −170 → 190 (l'extrême est de la Russie et les Fidji sont recollés à droite), lat −57 → 83.
+- `europe_afrique` : projection **Winkel Tripel**, emprise projetée dans `CADRAGES_WINKEL`, calée sur `ref_3_slides_presence.png` (95 % de recouvrement, 15/12/2026). Seuls les pays de l'original sont dessinés (`PAYS_DESSINES`) : Europe sans la Russie (Kaliningrad gardé), Afrique, Asie de l'Ouest (Moyen-Orient, Caucase) et Iran. L'Islande, déplacée à la main dans Figma, reste à sa place réelle.
 - `afrique` : lon −26 → 62, lat −37 → 44 (non utilisé actuellement).
 
 ## Références visuelles (`docs/references/`)

@@ -9,8 +9,7 @@ RACINE = pathlib.Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(RACINE / "scripts"))
 import generer_cartes as gc  # noqa: E402
 
-MONDE = [f for f in json.load(open(gc.GEOJSON, encoding="utf-8"))["features"]
-         if f["properties"]["ADM0_A3"] != "ATA"]
+MONDE = gc.preparer_monde(json.load(open(gc.GEOJSON, encoding="utf-8"))["features"])
 CODES = {f["properties"]["ADM0_A3"] for f in MONDE}
 
 
@@ -179,6 +178,24 @@ class TestBordures(unittest.TestCase):
         svg = gc.dessiner(c, pays, MONDE)[0]
         self.assertNotIn('stroke="#4361EE"', svg)
         self.assertIn('fill="#001CA2" stroke="#FFFFFF"', svg)
+
+
+class TestEuropeAfrique(unittest.TestCase):
+    def test_pays_dessines_comme_la_carte_figma(self):
+        garder = gc.PAYS_DESSINES["europe_afrique"]
+        dessines = {f["properties"]["ADM0_A3"] for f in MONDE if garder(f["properties"])}
+        for code in ["FRA", "UKR", "TUR", "SAU", "IRN", "EGY", "ZAF", "ISL", "GEO"]:
+            self.assertIn(code, dessines)
+        for code in ["KAZ", "AFG", "IND", "CHN", "GRL"]:
+            self.assertNotIn(code, dessines)
+        russie = [f for f in MONDE if f["properties"]["ADM0_A3"] == "RUS" and garder(f["properties"])]
+        self.assertEqual(len(russie), 1)  # seulement Kaliningrad
+        self.assertTrue(russie[0]["properties"].get("_exclave"))
+
+    def test_crimee_avec_l_ukraine(self):
+        ukr = next(f for f in MONDE if f["properties"]["ADM0_A3"] == "UKR")
+        points = [pt for poly in ukr["geometry"]["coordinates"] for pt in poly[0]]
+        self.assertTrue(any(33 < x < 36 and 44.5 < y < 45.5 for x, y in points))
 
 
 class ReponseWeb:

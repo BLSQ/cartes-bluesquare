@@ -42,11 +42,59 @@ COLONNES = {  # colonnes obligatoires de chaque onglet
                "epaisseur_bordure", "couleurs", "largeur_px"],
 }
 
-CADRAGES = {  # lon_min, lon_max, lat_min, lat_max
+CADRAGES = {  # lon_min, lon_max, lat_min, lat_max (projection de Miller)
     "monde": (-170, 190, -57, 83),
     "afrique": (-26, 62, -37, 44),
-    "europe_afrique": (-20, 56, -36, 71),
+    "europe_afrique": (-20, 56, -36, 71),  # remplacé par CADRAGES_WINKEL ci-dessous
 }
+
+# Cadrages en projection Winkel Tripel : x_min, x_max, y_min, y_max en unités projetées.
+# « europe_afrique » reproduit la carte Figma d'origine (docs/references/ref_3_slides_presence.png,
+# superposition à 91 %, relevée le 15/12/2026) : environ 15° O → 50° E à l'équateur, 37° S → 72° N.
+CADRAGES_WINKEL = {
+    "europe_afrique": (-0.25862, 0.86903, -1.25153, 0.61842),
+}
+
+# Pays dessinés selon le cadrage (par défaut : tous). Les cartes Figma d'origine « Europe + Afrique »
+# n'affichent que l'Europe (sans la Russie), l'Afrique et l'Asie de l'Ouest (Turquie, Caucase,
+# Proche-Orient, péninsule arabique) : ni Iran, ni Asie centrale.
+PAYS_DESSINES = {
+    "europe_afrique": lambda p: p.get("_exclave") or p["ADM0_A3"] != "RUS" and (
+        p.get("CONTINENT") in ("Europe", "Africa") or p.get("SUBREGION") == "Western Asia"
+        or p["ADM0_A3"] == "IRN"),
+}
+
+
+def preparer_monde(features):
+    """Frontières Natural Earth, sans l'Antarctique, ajustées comme sur les cartes Figma d'origine :
+    - la Crimée est dessinée avec l'Ukraine ;
+    - Kaliningrad devient un pays à part (code RUS) pour rester visible quand la Russie est masquée."""
+    def boite(poly):
+        xs = [x for x, _ in poly[0]]; ys = [y for _, y in poly[0]]
+        return min(xs), max(xs), min(ys), max(ys)
+
+    monde = [f for f in features if f["properties"]["ADM0_A3"] != "ATA"]
+    par_code = {f["properties"]["ADM0_A3"]: f for f in monde}
+    rus, ukr = par_code.get("RUS"), par_code.get("UKR")
+    if not (rus and ukr):
+        return monde
+    crimee, kaliningrad, reste = [], [], []
+    for poly in rus["geometry"]["coordinates"]:
+        x0, x1, y0, y1 = boite(poly)
+        if 32 <= x0 and x1 <= 37 and 44 <= y0 and y1 <= 46.5:
+            crimee.append(poly)
+        elif 19 <= x0 and x1 <= 23 and 54 <= y0 and y1 <= 56:
+            kaliningrad.append(poly)
+        else:
+            reste.append(poly)
+    rus["geometry"] = {"type": "MultiPolygon", "coordinates": reste}
+    g = ukr["geometry"]
+    polys = g["coordinates"] if g["type"] == "MultiPolygon" else [g["coordinates"]]
+    ukr["geometry"] = {"type": "MultiPolygon", "coordinates": polys + crimee}
+    if kaliningrad:
+        monde.append({"type": "Feature", "properties": {**rus["properties"], "_exclave": True},
+                      "geometry": {"type": "MultiPolygon", "coordinates": kaliningrad}})
+    return monde
 
 
 class ErreurDonnees(Exception):
@@ -286,6 +334,16 @@ def miller(lon, lat):
     return math.radians(lon), -y
 
 
+def winkel(lon, lat):
+    """Projection Winkel Tripel (y vers le bas, comme miller)."""
+    l, p = math.radians(lon), math.radians(lat)
+    a = math.acos(math.cos(p) * math.cos(l / 2))
+    sinc = math.sin(a) / a if a else 1.0
+    x = 0.5 * (l * 2 / math.pi + 2 * math.cos(p) * math.sin(l / 2) / sinc)
+    y = 0.5 * (p + math.sin(p) / sinc)
+    return x, -y
+
+
 def chemin(geom, proj, decalage):
     polys = geom["coordinates"] if geom["type"] == "MultiPolygon" else [geom["coordinates"]]
     parts = []
@@ -316,21 +374,29 @@ def marqueur(x, y, lettre, s):
 def dessiner(c, pays, monde):
     """Renvoie (svg, largeur, hauteur) pour une carte."""
     lon0, lon1, lat0, lat1 = CADRAGES[c["cadrage"]]
-    x0, y1 = miller(lon0, lat0)
-    x1, y0 = miller(lon1, lat1)
+    if c["cadrage"] in CADRAGES_WINKEL:
+        projection = winkel
+        x0, x1, y0, y1 = CADRAGES_WINKEL[c["cadrage"]]
+    else:
+        projection = miller
+        x0, y1 = miller(lon0, lat0)
+        x1, y0 = miller(lon1, lat1)
     largeur = int(nombre(c["largeur_px"]))
     k = largeur / (x1 - x0)
     hauteur = round((y1 - y0) * k)
 
     def proj(lon, lat):
-        x, y = miller(lon, max(min(lat, 85), -85))
+        x, y = projection(lon, max(min(lat, 85), -85))
         return (x - x0) * k, (y - y0) * k
 
     couleurs = lire_couleurs(c["couleurs"])
     statut = statuts(c, pays, couleurs)
     trait = nombre(c["epaisseur_bordure"]) if c["epaisseur_bordure"] else max(0.4, largeur / 2000)
     corps = []
+    garder = PAYS_DESSINES.get(c["cadrage"], lambda p: True)
     for f in monde:
+        if not garder(f["properties"]):
+            continue
         code = f["properties"]["ADM0_A3"]
         colore = statut.get(code, "") in couleurs
         remplissage = couleurs[statut[code]] if colore else c["couleur_terre"]
@@ -387,8 +453,7 @@ def main(argv=None):
     ap.add_argument("--sans-png", action="store_true", help="génère seulement les SVG (sans navigateur)")
     args = ap.parse_args(argv)
 
-    monde = json.load(open(GEOJSON, encoding="utf-8"))["features"]
-    monde = [f for f in monde if f["properties"]["ADM0_A3"] != "ATA"]  # sans Antarctique
+    monde = preparer_monde(json.load(open(GEOJSON, encoding="utf-8"))["features"])
     codes_connus = {f["properties"]["ADM0_A3"] for f in monde}
 
     try:
