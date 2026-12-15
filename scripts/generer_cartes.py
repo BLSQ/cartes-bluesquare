@@ -23,7 +23,11 @@ s'arrête avec un message qui dit quoi corriger.
 import argparse, csv, io, json, math, os, sys, pathlib
 
 RACINE = pathlib.Path(__file__).resolve().parent.parent
-GEOJSON = RACINE / "data" / "ne_50m_admin_0_countries.geojson"
+# Fond de carte : les formes exactes des cartes Figma d'origine (Natural Earth 1:110m, extraites de
+# docs/references/ref_2_site_web.svg par scripts/extraire_fond_figma.py). Repli : Natural Earth 1:50m,
+# seulement pour un pays du Sheet absent du fond Figma (petites îles).
+GEOJSON = RACINE / "data" / "monde_figma.geojson"
+GEOJSON_DETAILLE = RACINE / "data" / "ne_50m_admin_0_countries.geojson"
 CONFIG = RACINE / "config"
 SHEET_ID = os.environ.get("CARTES_SHEET_ID", "13kvDS7KkNTK3dwobGDuGsjX5GujeCKgxbyrl4vsE4yA")
 
@@ -42,59 +46,42 @@ COLONNES = {  # colonnes obligatoires de chaque onglet
                "epaisseur_bordure", "couleurs", "largeur_px"],
 }
 
-CADRAGES = {  # lon_min, lon_max, lat_min, lat_max (projection de Miller)
-    "monde": (-170, 190, -57, 83),
-    "afrique": (-26, 62, -37, 44),
-    "europe_afrique": (-20, 56, -36, 71),  # remplacé par CADRAGES_WINKEL ci-dessous
+def _europe_afrique(p):
+    """Pays des cartes Figma « Europe + Afrique » : Europe sans la Russie (mais avec Kaliningrad et la
+    Crimée, dessinées à part), Afrique, Asie de l'Ouest (Turquie, Caucase, Proche-Orient, péninsule
+    arabique) et Iran."""
+    if p["ADM0_A3"] == "RUS":
+        return bool(p.get("PARTIE"))
+    return p.get("CONTINENT") in ("Europe", "Africa") or p.get("SUBREGION") == "Western Asia" \
+        or p["ADM0_A3"] == "IRN"
+
+
+# Cadrages : reproduisent au pixel près les cartes Figma d'origine (docs/references/), relevés le
+# 15/12/2026 par superposition. Projection Winkel Tripel (méridien central 0°).
+# - taille : largeur et hauteur de la carte d'origine, en pixels (la carte générée garde ces proportions ;
+#   sa largeur est celle de la colonne largeur_px) ;
+# - winkel : kx, ky, ox, oy : un point projeté (x, y) tombe au pixel (ox + kx·x, oy − ky·y) ;
+# - pays : pays dessinés (par défaut tous, sauf l'Antarctique, absent du fond) ;
+# - ajustements : déplacements faits à la main dans Figma (matrice a, b, c, d, e, f appliquée au pixel :
+#   x' = a·x + b·y + c, y' = d·x + e·y + f) ; l'Islande y est agrandie et rapprochée ;
+# - decalage : la carte Canva a le même dessin que la carte présence, décalé de 4 pixels.
+_EUROPE_AFRIQUE = {"winkel": (497.2336, 496.8048, 126.8089, 619.2174), "pays": _europe_afrique,
+                   "ajustements": {"ISL": (1.17809, -0.04003, -4.45361, -0.00028, 1.38396, -50.46188)}}
+CADRAGES = {
+    "monde": {"taille": (4675, 2746), "winkel": (877.6161, 949.0297, 2203.148, 1668.7701)},  # ref_1
+    "monde_site": {"taille": (1023, 555), "winkel": (191.883, 191.752, 481.638, 337.203)},   # ref_2
+    "europe_afrique": {**_EUROPE_AFRIQUE, "taille": (556, 922)},                               # ref_3
+    "europe_afrique_canva": {**_EUROPE_AFRIQUE, "taille": (735, 930), "decalage": (3.98, 0.1)},  # ref_4
 }
 
-# Cadrages en projection Winkel Tripel : x_min, x_max, y_min, y_max en unités projetées.
-# « europe_afrique » reproduit la carte Figma d'origine (docs/references/ref_3_slides_presence.png,
-# superposition à 91 %, relevée le 15/12/2026) : environ 15° O → 50° E à l'équateur, 37° S → 72° N.
-CADRAGES_WINKEL = {
-    "europe_afrique": (-0.25862, 0.86903, -1.25153, 0.61842),
-}
 
-# Pays dessinés selon le cadrage (par défaut : tous). Les cartes Figma d'origine « Europe + Afrique »
-# n'affichent que l'Europe (sans la Russie), l'Afrique et l'Asie de l'Ouest (Turquie, Caucase,
-# Proche-Orient, péninsule arabique) : ni Iran, ni Asie centrale.
-PAYS_DESSINES = {
-    "europe_afrique": lambda p: p.get("_exclave") or p["ADM0_A3"] != "RUS" and (
-        p.get("CONTINENT") in ("Europe", "Africa") or p.get("SUBREGION") == "Western Asia"
-        or p["ADM0_A3"] == "IRN"),
-}
-
-
-def preparer_monde(features):
-    """Frontières Natural Earth, sans l'Antarctique, ajustées comme sur les cartes Figma d'origine :
-    - la Crimée est dessinée avec l'Ukraine ;
-    - Kaliningrad devient un pays à part (code RUS) pour rester visible quand la Russie est masquée."""
-    def boite(poly):
-        xs = [x for x, _ in poly[0]]; ys = [y for _, y in poly[0]]
-        return min(xs), max(xs), min(ys), max(ys)
-
-    monde = [f for f in features if f["properties"]["ADM0_A3"] != "ATA"]
-    par_code = {f["properties"]["ADM0_A3"]: f for f in monde}
-    rus, ukr = par_code.get("RUS"), par_code.get("UKR")
-    if not (rus and ukr):
-        return monde
-    crimee, kaliningrad, reste = [], [], []
-    for poly in rus["geometry"]["coordinates"]:
-        x0, x1, y0, y1 = boite(poly)
-        if 32 <= x0 and x1 <= 37 and 44 <= y0 and y1 <= 46.5:
-            crimee.append(poly)
-        elif 19 <= x0 and x1 <= 23 and 54 <= y0 and y1 <= 56:
-            kaliningrad.append(poly)
-        else:
-            reste.append(poly)
-    rus["geometry"] = {"type": "MultiPolygon", "coordinates": reste}
-    g = ukr["geometry"]
-    polys = g["coordinates"] if g["type"] == "MultiPolygon" else [g["coordinates"]]
-    ukr["geometry"] = {"type": "MultiPolygon", "coordinates": polys + crimee}
-    if kaliningrad:
-        monde.append({"type": "Feature", "properties": {**rus["properties"], "_exclave": True},
-                      "geometry": {"type": "MultiPolygon", "coordinates": kaliningrad}})
-    return monde
+def charger_monde():
+    """Fond de carte Figma + repli Natural Earth 1:50m (pays absents du fond Figma)."""
+    monde = json.load(open(GEOJSON, encoding="utf-8"))["features"]
+    connus = {f["properties"]["ADM0_A3"] for f in monde}
+    detaille = [f for f in json.load(open(GEOJSON_DETAILLE, encoding="utf-8"))["features"]
+                if f["properties"]["ADM0_A3"] not in connus | {"ATA"}]
+    return monde, detaille
 
 
 class ErreurDonnees(Exception):
@@ -300,6 +287,12 @@ def valider(tables, codes_connus):
                 nombre(c["epaisseur_bordure"])
             except ValueError:
                 erreurs.append(f"{ou} : epaisseur_bordure « {c['epaisseur_bordure']} » n'est pas un nombre.")
+        if c.get("ombre"):
+            try:
+                lire_ombre(c["ombre"])
+            except ValueError:
+                erreurs.append(f"{ou} : ombre « {c['ombre']} » ne suit pas la forme « x y flou #RRGGBBAA » "
+                               "(ex. 0 4 8 #00000040).")
         for col in ("couleur_terre", "couleur_bordure", "fond"):
             if not c[col]:
                 erreurs.append(f"{ou} : la colonne « {col} » est vide.")
@@ -329,31 +322,36 @@ def valider(tables, codes_connus):
 
 # ---------------------------------------------------------------- dessin
 
-def miller(lon, lat):
-    y = 1.25 * math.log(math.tan(math.pi / 4 + 0.4 * math.radians(lat)))
-    return math.radians(lon), -y
-
-
 def winkel(lon, lat):
-    """Projection Winkel Tripel (y vers le bas, comme miller)."""
+    """Projection Winkel Tripel (y vers le haut)."""
     l, p = math.radians(lon), math.radians(lat)
     a = math.acos(math.cos(p) * math.cos(l / 2))
     sinc = math.sin(a) / a if a else 1.0
     x = 0.5 * (l * 2 / math.pi + 2 * math.cos(p) * math.sin(l / 2) / sinc)
     y = 0.5 * (p + math.sin(p) / sinc)
-    return x, -y
+    return x, y
 
 
-def chemin(geom, proj, decalage):
+def chemin(geom, proj):
     polys = geom["coordinates"] if geom["type"] == "MultiPolygon" else [geom["coordinates"]]
     parts = []
     for poly in polys:
         for ring in poly:
-            # un morceau entièrement à l'ouest du cadrage est recollé à l'est (Tchoukotka, Fidji…)
-            d = 360 if decalage and max(lon for lon, _ in ring) <= decalage else 0
-            pts = [proj(lon + d, lat) for lon, lat in ring]
-            parts.append("M" + "L".join(f"{x:.1f},{y:.1f}" for x, y in pts) + "Z")
+            pts = [proj(lon, lat) for lon, lat in ring]
+            parts.append("M" + "L".join(f"{x:.2f} {y:.2f}" for x, y in pts) + "Z")
     return "".join(parts)
+
+
+def lire_ombre(texte):
+    """« x y flou #RRGGBBAA » (comme l'effet Drop shadow de Figma) → filtre SVG, ou "" si vide."""
+    if not texte.strip():
+        return ""
+    x, y, flou, couleur = texte.split()
+    couleur = couleur.lstrip("#")
+    opacite = int(couleur[6:8], 16) / 255 if len(couleur) == 8 else 1
+    return (f'<filter id="ombre" x="-10%" y="-10%" width="120%" height="120%">'
+            f'<feDropShadow dx="{nombre(x)}" dy="{nombre(y)}" stdDeviation="{nombre(flou) / 2}" '
+            f'flood-color="#{couleur[:6]}" flood-opacity="{opacite:.3f}"/></filter>')
 
 
 def marqueur(x, y, lettre, s):
@@ -372,48 +370,59 @@ def marqueur(x, y, lettre, s):
 
 
 def dessiner(c, pays, monde):
-    """Renvoie (svg, largeur, hauteur) pour une carte."""
-    lon0, lon1, lat0, lat1 = CADRAGES[c["cadrage"]]
-    if c["cadrage"] in CADRAGES_WINKEL:
-        projection = winkel
-        x0, x1, y0, y1 = CADRAGES_WINKEL[c["cadrage"]]
-    else:
-        projection = miller
-        x0, y1 = miller(lon0, lat0)
-        x1, y0 = miller(lon1, lat1)
+    """Renvoie (svg, largeur, hauteur) pour une carte. monde = (fond Figma, repli détaillé)."""
+    cad = CADRAGES[c["cadrage"]]
+    largeur_ref, hauteur_ref = cad["taille"]
     largeur = int(nombre(c["largeur_px"]))
-    k = largeur / (x1 - x0)
-    hauteur = round((y1 - y0) * k)
+    s = largeur / largeur_ref
+    hauteur = round(hauteur_ref * s)
+    kx, ky, ox, oy = cad["winkel"]
+    dx, dy = cad.get("decalage", (0, 0))
 
-    def proj(lon, lat):
-        x, y = projection(lon, max(min(lat, 85), -85))
-        return (x - x0) * k, (y - y0) * k
+    def projection(ajustement=None):
+        def proj(lon, lat):
+            x, y = winkel(lon, lat)
+            px, py = ox + kx * x, oy - ky * y
+            if ajustement:
+                a, b, c_, d, e, f = ajustement
+                px, py = a * px + b * py + c_, d * px + e * py + f
+            return (px + dx) * s, (py + dy) * s
+        return proj
 
     couleurs = lire_couleurs(c["couleurs"])
     statut = statuts(c, pays, couleurs)
     trait = nombre(c["epaisseur_bordure"]) if c["epaisseur_bordure"] else max(0.4, largeur / 2000)
+    garder = cad.get("pays", lambda p: True)
+    fond, detaille = monde
+    codes_sheet = {p["code"] for p in pays}
+    elements = fond + [f for f in detaille if f["properties"]["ADM0_A3"] in codes_sheet]
     corps = []
-    garder = PAYS_DESSINES.get(c["cadrage"], lambda p: True)
-    for f in monde:
-        if not garder(f["properties"]):
+    for f in elements:
+        props = f["properties"]
+        if not garder(props):
             continue
-        code = f["properties"]["ADM0_A3"]
-        colore = statut.get(code, "") in couleurs
+        code = props["ADM0_A3"]
+        # Kaliningrad et la Crimée sont dessinés à part et ne prennent pas la couleur de la Russie
+        colore = not props.get("PARTIE") and statut.get(code, "") in couleurs
         remplissage = couleurs[statut[code]] if colore else c["couleur_terre"]
-        # colonne facultative : bordure distincte pour les pays colorés (ex. blanche sur la carte du site)
+        # colonne facultative : bordure distincte pour les pays colorés (ex. carte du site)
         bordure = (c.get("couleur_bordure_coloree") if colore else "") or c["couleur_bordure"]
+        d = chemin(f["geometry"], projection(cad.get("ajustements", {}).get(code)))
         corps.append(
-            f'<path d="{chemin(f["geometry"], proj, lon0 + 1 if c["cadrage"] == "monde" else None)}" fill="{remplissage}" '
-            f'stroke="{bordure}" stroke-width="{trait:.2f}" '
-            f'stroke-linejoin="round"><title>{f["properties"]["NAME_FR"]}</title></path>'
+            f'<path d="{d}" '
+            f'fill="{remplissage}" stroke="{bordure}"><title>{props.get("NAME_FR", code)}</title></path>'
         )
     if c.get("marqueur_lettre"):  # non utilisé actuellement : les cartes n'ont pas de marqueur
-        mx, my = proj(nombre(c["marqueur_lon"]), nombre(c["marqueur_lat"]))
+        mx, my = projection()(nombre(c["marqueur_lon"]), nombre(c["marqueur_lat"]))
         corps.append(marqueur(mx, my, c["marqueur_lettre"], nombre(c["taille_marqueur"])))
-    fond = "" if c["fond"] == "transparent" else f'<rect width="100%" height="100%" fill="{c["fond"]}"/>'
+    ombre = lire_ombre(c.get("ombre") or "")
+    filtre = ' filter="url(#ombre)"' if ombre else ""
+    fond_svg = "" if c["fond"] == "transparent" else f'<rect width="100%" height="100%" fill="{c["fond"]}"/>'
     svg = (
         f'<svg xmlns="http://www.w3.org/2000/svg" width="{largeur}" height="{hauteur}" '
-        f'viewBox="0 0 {largeur} {hauteur}">{fond}{"".join(corps)}</svg>'
+        f'viewBox="0 0 {largeur} {hauteur}">{ombre}{fond_svg}'
+        f'<g stroke-width="{trait:.2f}" stroke-linejoin="bevel" stroke-linecap="square" stroke-miterlimit="10"'
+        f'{filtre}>{"".join(corps)}</g></svg>'
     )
     return svg, largeur, hauteur
 
@@ -453,8 +462,8 @@ def main(argv=None):
     ap.add_argument("--sans-png", action="store_true", help="génère seulement les SVG (sans navigateur)")
     args = ap.parse_args(argv)
 
-    monde = preparer_monde(json.load(open(GEOJSON, encoding="utf-8"))["features"])
-    codes_connus = {f["properties"]["ADM0_A3"] for f in monde}
+    monde = charger_monde()
+    codes_connus = {f["properties"]["ADM0_A3"] for f in monde[0] + monde[1]}
 
     try:
         tables = {"publie": lire_publie, "csv": lire_csv, "sheet": lire_sheet}[args.source]()

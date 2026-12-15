@@ -9,8 +9,8 @@ RACINE = pathlib.Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(RACINE / "scripts"))
 import generer_cartes as gc  # noqa: E402
 
-MONDE = gc.preparer_monde(json.load(open(gc.GEOJSON, encoding="utf-8"))["features"])
-CODES = {f["properties"]["ADM0_A3"] for f in MONDE}
+MONDE = gc.charger_monde()
+CODES = {f["properties"]["ADM0_A3"] for f in MONDE[0] + MONDE[1]}
 
 
 def brut(onglet):
@@ -180,22 +180,61 @@ class TestBordures(unittest.TestCase):
         self.assertIn('fill="#001CA2" stroke="#FFFFFF"', svg)
 
 
-class TestEuropeAfrique(unittest.TestCase):
-    def test_pays_dessines_comme_la_carte_figma(self):
-        garder = gc.PAYS_DESSINES["europe_afrique"]
-        dessines = {f["properties"]["ADM0_A3"] for f in MONDE if garder(f["properties"])}
+class TestFondFigma(unittest.TestCase):
+    def test_fond_complet(self):
+        fond = MONDE[0]
+        self.assertEqual(len(fond), 279)  # une forme par forme Figma
+        self.assertNotIn("ATA", {f["properties"]["ADM0_A3"] for f in fond})
+        for p in gc.lire_csv()["pays"]["lignes"]:  # tous les pays du Sheet sont dans le fond Figma
+            self.assertIn(p["code"].upper(), {f["properties"]["ADM0_A3"] for f in fond})
+
+    def test_projection_identique_a_la_carte_du_site(self):
+        # premier point de la première forme Figma (Fidji) : M956.116 411.349 dans ref_2_site_web.svg
+        kx, ky, ox, oy = gc.CADRAGES["monde_site"]["winkel"]
+        lon, lat = MONDE[0][0]["geometry"]["coordinates"][0][0]
+        x, y = gc.winkel(lon, lat)
+        self.assertAlmostEqual(ox + kx * x, 956.116, delta=0.01)
+        self.assertAlmostEqual(oy - ky * y, 411.349, delta=0.01)
+
+    def test_pays_dessines_europe_afrique(self):
+        garder = gc.CADRAGES["europe_afrique"]["pays"]
+        dessines = {f["properties"]["ADM0_A3"] for f in MONDE[0] if garder(f["properties"])}
         for code in ["FRA", "UKR", "TUR", "SAU", "IRN", "EGY", "ZAF", "ISL", "GEO"]:
             self.assertIn(code, dessines)
         for code in ["KAZ", "AFG", "IND", "CHN", "GRL"]:
             self.assertNotIn(code, dessines)
-        russie = [f for f in MONDE if f["properties"]["ADM0_A3"] == "RUS" and garder(f["properties"])]
-        self.assertEqual(len(russie), 1)  # seulement Kaliningrad
-        self.assertTrue(russie[0]["properties"].get("_exclave"))
+        russie = {f["properties"].get("PARTIE") for f in MONDE[0]
+                  if f["properties"]["ADM0_A3"] == "RUS" and garder(f["properties"])}
+        self.assertEqual(russie, {"Kaliningrad", "Crimée"})
 
-    def test_crimee_avec_l_ukraine(self):
-        ukr = next(f for f in MONDE if f["properties"]["ADM0_A3"] == "UKR")
-        points = [pt for poly in ukr["geometry"]["coordinates"] for pt in poly[0]]
-        self.assertTrue(any(33 < x < 36 and 44.5 < y < 45.5 for x, y in points))
+    def test_tailles_des_cartes_d_origine(self):
+        pays, cartes = gc.valider(gc.lire_csv(), CODES)
+        tailles = {c["carte"]: gc.dessiner(c, pays, MONDE)[1:] for c in cartes}
+        self.assertEqual(tailles["2_site_web"], (1023, 555))
+        self.assertEqual(tailles["3_slides_presence"], (556, 922))
+        self.assertEqual(tailles["4_canva"], (735, 930))
+        self.assertEqual(tailles["1_slides_projets"], (2338, 1373))  # PNG 4676 × 2746, comme l'original
+
+    def test_ombre_canva(self):
+        pays, cartes = gc.valider(gc.lire_csv(), CODES)
+        svgs = {c["carte"]: gc.dessiner(c, pays, MONDE)[0] for c in cartes}
+        self.assertIn('<feDropShadow dx="0.0" dy="3.0" stdDeviation="2.0"', svgs["4_canva"])
+        self.assertNotIn("feDropShadow", svgs["3_slides_presence"])
+
+    def test_ombre_mal_formee(self):
+        tables = gc.lire_csv()
+        tables["cartes"]["lignes"][3]["ombre"] = "3px"
+        with self.assertRaises(gc.ErreurDonnees) as ctx:
+            gc.valider(tables, CODES)
+        self.assertIn("ombre « 3px »", " ".join(ctx.exception.messages))
+
+    def test_pays_absent_du_fond_figma(self):
+        # un petit pays absent du fond Figma (Maurice) est pris dans Natural Earth 1:50m
+        self.assertIn("MUS", CODES)
+        pays, cartes = gc.valider(gc.lire_csv(), CODES)
+        pays.append({"pays": "Maurice", "code": "MUS", "region": "", "projets": "X", "equipe": ""})
+        svg = gc.dessiner(cartes[0], pays, MONDE)[0]
+        self.assertIn("<title>Maurice</title>", svg)
 
 
 class ReponseWeb:

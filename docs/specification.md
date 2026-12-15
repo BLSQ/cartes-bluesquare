@@ -19,13 +19,14 @@ Les valeurs sont comparées sans tenir compte de la casse. Une cellule vide sign
 | `carte` | Nom du fichier de sortie |
 | `usage` | Destination (documentation) |
 | `donnees` | Colonne(s) de `pays` utilisée(s). `equipe+projets` = la **première valeur non vide** l'emporte |
-| `cadrage` | `monde`, `europe_afrique` ou `afrique` (emprises définies dans `CADRAGES` du script) |
+| `cadrage` | `monde` (slides), `monde_site` (site), `europe_afrique` (slides présence), `europe_afrique_canva` (Canva) : chacun reproduit une carte Figma d'origine (`CADRAGES` du script) |
 | `fond` | `transparent` ou une couleur |
 | `couleur_terre` | Pays non colorés |
 | `couleur_bordure`, `epaisseur_bordure` | Frontières |
 | `couleur_bordure_coloree` | Facultatif : frontières des pays colorés (vide = `couleur_bordure`). Blanc sur la carte du site, comme la carte Figma d'origine |
 | `couleurs` | Correspondance valeur → couleur, ex. `bureau=#001CA2;présence=#4361EE`. `*=#…` = toute valeur non vide |
-| `largeur_px` | Largeur du SVG ; le PNG est rendu en ×2 |
+| `largeur_px` | Largeur du SVG (la hauteur suit les proportions de la carte d'origine) ; le PNG est rendu en ×2 |
+| `ombre` | Facultatif : ombre portée comme l'effet *Drop shadow* de Figma, « x y flou #RRGGBBAA ». `0 3 4 #0000004D` sur la carte Canva |
 
 ## Les 4 cartes
 
@@ -41,11 +42,22 @@ Décision de l'équipe communication : la carte du site affiche **exactement les
 
 Les légendes (« Bluesquare presence / office ») restent dans les mises en page (Slides, Canva), pas dans les images.
 
-## Projection et cadrages
-- Antarctique exclu partout. La Crimée est dessinée avec l'Ukraine (comme sur les cartes Figma).
-- `monde` : projection de Miller (cylindrique), lon −170 → 190 (l'extrême est de la Russie et les Fidji sont recollés à droite), lat −57 → 83.
-- `europe_afrique` : projection **Winkel Tripel**, emprise projetée dans `CADRAGES_WINKEL`, calée sur `ref_3_slides_presence.png` (95 % de recouvrement, 15/12/2026). Seuls les pays de l'original sont dessinés (`PAYS_DESSINES`) : Europe sans la Russie (Kaliningrad gardé), Afrique, Asie de l'Ouest (Moyen-Orient, Caucase) et Iran. L'Islande, déplacée à la main dans Figma, reste à sa place réelle.
-- `afrique` : lon −26 → 62, lat −37 → 44 (non utilisé actuellement).
+## Projection et cadrages (15/12/2026 : identiques aux cartes Figma)
+- **Fond de carte** : `data/monde_figma.geojson`, les 279 formes exactes des cartes Figma d'origine (Natural Earth 1:110m), extraites de `ref_2_site_web.svg` par `scripts/extraire_fond_figma.py`, dans l'ordre de dessin Figma. Pas d'Antarctique. Un pays du Sheet absent de ce fond (petite île) est pris dans Natural Earth 1:50m (`data/ne_50m_admin_0_countries.geojson`).
+- **Projection Winkel Tripel**, méridien central 0°, pour toutes les cartes (c'est celle des cartes Figma : écart < 0,001 pixel sur la carte du site).
+- **Crimée et Kaliningrad** sont des formes à part de la Russie (comme dans Figma) : elles gardent la couleur des terres, même quand l'Ukraine est colorée.
+- Chaque cadrage reprend la taille et la position exactes d'une carte d'origine (relevées par superposition) :
+
+| Cadrage | Carte d'origine | Taille | Superposition (mêmes pays coloriés) |
+|---|---|---|---|
+| `monde` | `ref_1_slides_projets.png` (étirée de 8 % en hauteur dans Figma, reproduit) | 4675 × 2746 | 99,7 % des pixels |
+| `monde_site` | `ref_2_site_web.svg` | 1023 × 555 | 99,7 % |
+| `europe_afrique` | `ref_3_slides_presence.png` | 556 × 922 | 98,1 % |
+| `europe_afrique_canva` | `ref_4_canva.png` (même dessin, décalé de 4 px, ombre portée) | 735 × 930 | 98,0 % |
+
+  Les écarts restants sont le lissage des bords (moins d'un pixel).
+- **Europe + Afrique** : seuls les pays de l'original sont dessinés : Europe sans la Russie (avec Kaliningrad et la Crimée), Afrique, Asie de l'Ouest (Turquie, Caucase, Proche-Orient, péninsule arabique) et Iran. L'**Islande** est agrandie et rapprochée comme dans Figma (ajustement dans `CADRAGES`).
+- Bordures : `stroke-linejoin="bevel"`, `stroke-linecap="square"`, comme l'export Figma.
 
 ## Références visuelles (`docs/references/`)
 - `ref_1_slides_projets.png`, `ref_2_site_web.svg`, `ref_3_slides_presence.png`, `ref_4_canva.png` : cartes actuelles faites à la main dans Figma. Le **style** fait foi ; leurs **listes de pays** ne sont pas fiables (elles divergent entre elles), seul le Sheet fait foi.
