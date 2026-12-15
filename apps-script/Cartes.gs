@@ -25,6 +25,8 @@ const CONFIG = {
   // Pour en ajouter un : ajoutez son identifiant entre apostrophes, séparé par une virgule.
   MODELES_SLIDES_IDS: [
     '1zHDCkarj0r5PKqWgzj-UA0tCKt3NP3W4pDL6JhsQ_jc', // modèle « cartes »
+    '1OByE3anuIrZ4h7DEyh0Yg58nNaNY-_5_zKCoY1939iw', // galerie de modèles
+    '1QqH3bwQfJOMK7upynfUlm9-miFxecaohRETdeN-tz48', // galerie de modèles
   ],
 };
 
