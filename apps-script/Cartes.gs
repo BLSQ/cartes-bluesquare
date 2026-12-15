@@ -27,6 +27,16 @@ const CONFIG = {
     '1zHDCkarj0r5PKqWgzj-UA0tCKt3NP3W4pDL6JhsQ_jc', // modèle « cartes »
     '1OByE3anuIrZ4h7DEyh0Yg58nNaNY-_5_zKCoY1939iw', // galerie de modèles
     '1QqH3bwQfJOMK7upynfUlm9-miFxecaohRETdeN-tz48', // galerie de modèles
+    '1djWXw5me4i8KMqzJ-X557lQ6dikxD1H9ndbmUZ4BbEk', // galerie de modèles (ajoutés le 15/12/2026)
+    '1X68eS1aE9DYTzlgjEPq42wepXYiZ29dW_9jR7mjL_6I',
+    '18zy8Dw53as2Kf5-Bns2Xqr0U7C7jJ081Jxy7vRl1BZM',
+    '1SbndUmTo5DO3R8o2tBsPhULOGSTg1cP-nzwv6GP1blU',
+    '1SjzuMQ0fA82fyK9Tt0rnMZvypXz1t6CrLlrVYwx_tzc',
+    '1wSGy4fev9IBM2BNUvF6tEv75igEk3OSe6TGeJ3kZk-U',
+    '14IWEhlnqhem_oe_DQ6nk6EV3HRtfHlzMvKPxbglHlqM',
+    '1oA3ccEXoQYU5zCxI123k50GqSkqhcvGSh9PxVmwZnYw',
+    '1G6fSpuu1ryyjGlQdzy_su66UkGtP6fuJ7YNWJ3tLe9k',
+    '1J5Hi5f-q7sUWmh_2ZdBXOJMctndik6zjt2Rs92amBiw',
   ],
 };
 
@@ -69,7 +79,19 @@ function miseAJour_(forcer) {
   });
 
   mettreAJourDrive_(images);
-  CONFIG.MODELES_SLIDES_IDS.forEach((id) => mettreAJourSlides_(id, images));
+  // un fichier inaccessible n'empêche pas de mettre à jour les autres ; l'erreur est signalée à la fin
+  const echecs = [];
+  CONFIG.MODELES_SLIDES_IDS.forEach((id) => {
+    try {
+      mettreAJourSlides_(id, images);
+    } catch (e) {
+      console.error('Fichier Slides ' + id + ' : ' + e.message);
+      echecs.push(id);
+    }
+  });
+  if (echecs.length) {
+    throw new Error(echecs.length + ' fichier(s) Slides non mis à jour (droits d\'édition ? identifiant ?) : ' + echecs.join(', '));
+  }
   // enregistrée seulement si tout a réussi : sinon on réessaie le lendemain
   proprietes.setProperty('empreinte', empreinte);
   console.log('Mise à jour terminée.');
