@@ -9,7 +9,7 @@ Une tâche programmée Claude (claude.ai/code → tâches programmées) remplace
 ## Consigne
 
 ```text
-Tâche quotidienne : remettre à jour la carte « pays où Bluesquare travaille » dans les designs Canva de Bluesquare, uniquement si la carte a changé. Tu n'as que ce travail à faire. Ne modifie rien d'autre dans les designs, ne supprime jamais rien (élément, page, image ou fichier), et ne touche à aucun dépôt Git. Utilise les outils du connecteur Canva (mcp__Canva__*) ; s'ils sont absents, termine en le signalant. Pour l'étape 6, utilise le connecteur Google Sheets (mcp__Google_Sheets__*).
+Tâche quotidienne : remettre à jour la carte « pays où Bluesquare travaille » dans les designs Canva de Bluesquare, uniquement si la carte a changé. Tu n'as que ce travail à faire. Ne modifie rien d'autre dans les designs, ne supprime jamais rien (élément, page, image ou fichier), et ne touche à aucun dépôt Git. Utilise les outils du connecteur Canva (mcp__Canva__*) ; s'ils sont absents, termine en le signalant. Pour l'étape 6, utilise le connecteur Google Sheets (ses outils ont « Sheets » dans leur nom, par exemple get_values et update_values).
 
 1. Lis l'empreinte actuelle des cartes : https://raw.githubusercontent.com/BLSQ/cartes-bluesquare/main/etat/empreinte.txt (curl). Garde les 8 premiers caractères : c'est PREFIXE.
 
