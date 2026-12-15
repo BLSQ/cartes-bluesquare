@@ -12,7 +12,7 @@ Il tourne avec le compte de la personne qui l'installe. Aucun compte de service,
 
 ## Installation (une seule fois, ≈ 15 minutes)
 
-**Avant** : le workflow GitHub « Cartes » doit avoir publié les cartes au moins une fois. Ouvrez https://blsq.github.io/cartes-bluesquare/ : les cartes doivent s'afficher.
+**Avant** : le workflow GitHub « Cartes » doit avoir publié les cartes au moins une fois. Ouvrez https://viz.bluesquare.org/cartes-bluesquare/ : les cartes doivent s'afficher.
 
 1. **Repérer les cartes dans le modèle Slides.** Ouvrez le modèle (https://docs.google.com/presentation/d/1zHDCkarj0r5PKqWgzj-UA0tCKt3NP3W4pDL6JhsQ_jc/edit). Pour chaque carte : clic droit sur l'image → **Texte alternatif**. Dans la description, tapez le repère correspondant, puis **OK** :
    - diapo « Footprint of 250+ projects » : `carte:1_slides_projets`
